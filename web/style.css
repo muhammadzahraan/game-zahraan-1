@@ -29,3 +29,42 @@ li { margin: .3rem 0; }
 .strip { position: absolute; top: 0; left: 0; right: 0; height: 6px; }
 .pion { display: inline-block; width: .8em; height: .8em; border-radius: 50%; margin: 1px; border: 1px solid #000; }
 .pion-baris { line-height: 1; }
+
+/* ===== Hiasan ===== */
+body { font-family: 'Quicksand', system-ui, sans-serif; font-weight: 500; min-height: 100vh;
+    background: linear-gradient(160deg, #1e1b4b, #581c87 50%, #831843) fixed; }
+  h1 { font-size: 1.8rem; margin-bottom: .5rem; }
+  h2 { font-size: 1.5rem; text-shadow: 0 3px 10px #0008; }
+  .judul { background: linear-gradient(90deg, #fde047, #fb7185, #67e8f9, #fde047); background-size: 300% 100%;
+    -webkit-background-clip: text; background-clip: text; color: transparent; font-weight: 700; animation: pelangi 6s linear infinite; }
+  button, select { font-weight: 700; box-shadow: 0 4px 0 #0004; transition: transform .15s; }
+  button:not(:disabled):hover { transform: translateY(-2px); }
+  button:not(:disabled):active { transform: translateY(2px); box-shadow: none; }
+  .menu button { color: #fff; border-radius: 1.2rem; border: 2px solid #fff6; text-shadow: 0 2px 4px #0006; animation: muncul .5s both; }
+  .menu button:nth-child(1) { background: linear-gradient(135deg, #f97316, #db2777); }
+  .menu button:nth-child(2) { background: linear-gradient(135deg, #06b6d4, #2563eb); animation-delay: .08s; }
+  .menu button:nth-child(3) { background: linear-gradient(135deg, #64748b, #1e293b); animation-delay: .16s; }
+  .menu button:nth-child(4) { background: linear-gradient(135deg, #eab308, #ea580c); animation-delay: .24s; }
+  .menu button:nth-child(5) { background: linear-gradient(135deg, #22c55e, #0f766e); animation-delay: .32s; }
+  details { background: #ffffff1a; border: 1px solid #fff3; border-radius: 1rem; }
+  .pesan { background: #ffffff1a; border: 2px dashed #fde047; border-radius: 1rem; padding: .7rem; }
+  .papan { filter: drop-shadow(0 8px 16px #0008); }
+  .ttt > button { border-radius: 1rem; color: #7c3aed; opacity: 1; }
+  footer { margin-top: 2rem; font-size: .85rem; opacity: .8; }
+  
+  /* Emoji melayang di latar belakang; tidak menghalangi klik. */
+  .hiasan { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: -1; }
+  .hiasan span { position: absolute; bottom: -3rem; font-size: 1.8rem; opacity: .5; animation: melayang 16s linear infinite; }
+  .hiasan span:nth-child(1) { left: 4%; }
+  .hiasan span:nth-child(2) { left: 17%; animation-delay: -5s; animation-duration: 19s; }
+  .hiasan span:nth-child(3) { left: 30%; animation-delay: -11s; }
+  .hiasan span:nth-child(4) { left: 43%; animation-delay: -2s; animation-duration: 14s; }
+  .hiasan span:nth-child(5) { left: 56%; animation-delay: -8s; animation-duration: 21s; }
+  .hiasan span:nth-child(6) { left: 69%; animation-delay: -13s; }
+  .hiasan span:nth-child(7) { left: 81%; animation-delay: -4s; animation-duration: 18s; }
+  .hiasan span:nth-child(8) { left: 92%; animation-delay: -9s; }
+  
+  @keyframes melayang { to { transform: translateY(-115vh) rotate(360deg); } }
+  @keyframes pelangi { to { background-position: 300% 0; } }
+  @keyframes muncul { from { opacity: 0; transform: scale(.7); } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } .hiasan { display: none; } }
