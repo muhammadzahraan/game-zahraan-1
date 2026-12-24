@@ -1,0 +1,31 @@
+* { box-sizing: border-box; }
+body { font-family: system-ui, sans-serif; background: #111827; color: #f9fafb; margin: 0 auto; max-width: 640px; padding: 1rem .75rem 3rem; text-align: center; }
+h1 { font-size: 1.5rem; }
+button, select { font: inherit; padding: .55rem .9rem; margin: .25rem; border: 0; border-radius: .6rem; background: #e5e7eb; color: #111827; cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+.menu { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.menu button { font-size: 1.1rem; padding: 1.5rem .5rem; margin: 0; }
+details { text-align: left; background: #1f2937; border-radius: .6rem; padding: .75rem 1rem; margin: .75rem 0; }
+summary { cursor: pointer; font-weight: 600; }
+li { margin: .3rem 0; }
+.pesan { min-height: 3rem; margin: .75rem 0; font-size: 1.05rem; }
+.papan { display: grid; margin: 0 auto; width: min(100%, 560px); }
+.papan > * { aspect-ratio: 1; min-width: 0; position: relative; display: flex; align-items: center; justify-content: center; flex-direction: column; margin: 0; padding: 0; border-radius: 0; overflow: hidden; }
+.ttt { grid-template-columns: repeat(3, 1fr); max-width: 330px; gap: 6px; }
+.ttt > button { font-size: 3rem; }
+.catur { grid-template-columns: repeat(8, 1fr); }
+.catur > button { font-size: clamp(1.6rem, 8.5vw, 2.9rem); line-height: 1; }
+.catur .terang { background: #f0d9b5; } .catur .gelap { background: #b58863; }
+.catur .hitam { color: #111; } .catur .putih { color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000; }
+.catur .pilih { box-shadow: inset 0 0 0 4px #2563eb; }
+.catur .tujuan { box-shadow: inset 0 0 0 4px #16a34a; }
+.catur .akhir { background: #cdd26a; }
+.ular { grid-template-columns: repeat(10, 1fr); }
+.ular > div { border: 1px solid #111827; background: #f3f4f6; color: #374151; font-size: clamp(.5rem, 2.2vw, .75rem); }
+.ular > .naik { background: #bbf7d0; } .ular > .turun { background: #fecaca; }
+.juragan { grid-template-columns: repeat(7, 1fr); }
+.juragan > div { border: 1px solid #111827; background: #f3f4f6; color: #111827; font-size: clamp(.5rem, 2.1vw, .75rem); overflow-wrap: anywhere; }
+.juragan > .tengah { grid-area: 2 / 2 / 7 / 7; aspect-ratio: auto; background: #1f2937; color: #f9fafb; font-size: .9rem; padding: .5rem; }
+.strip { position: absolute; top: 0; left: 0; right: 0; height: 6px; }
+.pion { display: inline-block; width: .8em; height: .8em; border-radius: 50%; margin: 1px; border: 1px solid #000; }
+.pion-baris { line-height: 1; }
