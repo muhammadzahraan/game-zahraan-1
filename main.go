@@ -57,5 +57,5 @@ func main() {
 		port = "3000"
 	}
 	log.Println("berjalan di http://localhost:" + port)
-	log.Fatal(http.ListenAndServe(":"+port, routes()))
+	log.Fatal(http.ListenAndServe(":"+port, kunci(routes())))
 }
