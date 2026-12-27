@@ -4,6 +4,13 @@
 
 document.head.append(el('style', {}, `
 .kode-ruang { font-size: 2.4rem; font-weight: 700; letter-spacing: .4rem; color: #fde047; margin: .5rem; }
+.chat { margin-top: 1rem; background: #ffffff1a; border: 1px solid #ffffff33; border-radius: 1rem; padding: .6rem; }
+.chat[hidden] { display: none; }
+.chat-isi { height: 11rem; overflow-y: auto; display: flex; flex-direction: column; gap: .35rem; text-align: left; margin-bottom: .5rem; }
+.chat-isi p { margin: 0; padding: .35rem .7rem; border-radius: .8rem; max-width: 85%; overflow-wrap: anywhere; background: #e5e7eb; color: #111827; align-self: flex-start; }
+.chat-isi p.saya { background: #fde047; align-self: flex-end; }
+.chat form { display: flex; gap: .25rem; }
+.chat input { flex: 1; min-width: 0; margin: 0; width: auto; }
 `));
 
 const URL_PEERJS = window.URL_PEERJS || 'https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js';
@@ -98,17 +105,28 @@ function bukaOnline() {
     el('details', {}, el('summary', {}, '📖 Cara bermain'), el('ul', {},
       ...['Satu orang menekan Buat ruangan, lalu mengirim kodenya ke teman.', 'Teman mengetik kode itu dan menekan Gabung.',
         'Pembuat ruangan memilih game. Jangan tutup halaman selama bermain.', 'Bermainlah hanya dengan teman yang kamu kenal.'].map(t => el('li', {}, t)))), area);
-  area.append(status, isi);
+  const chat = buatChat(teks => {
+    if (!sambungan?.open) return false;
+    sambungan.send({ t: 'chat', v: teks, nama: pemain });
+    return true;
+  });
+  area.append(status, isi, chat.kotak);
 
   let peer = null, sambungan = null, terima = null, saya = 0, idGame = null;
   const jaga = setInterval(() => {
-    if (!area.isConnected) { clearInterval(jaga); peer?.destroy(); }
+    if (!area.isConnected) { clearInterval(jaga); tutup(); window.removeEventListener('pagehide', awal); }
   }, 500);
+  // Putuskan sambungan dan hapus chat.
+  function tutup() {
+    const lama = peer;
+    peer = sambungan = terima = null;
+    chat.hapus();
+    lama?.destroy();
+  }
   const kirim = data => { if (sambungan?.open) sambungan.send(data); };
 
   function awal() {
-    peer?.destroy();
-    peer = sambungan = terima = null;
+    tutup();
     const input = el('input', { className: 'isian', placeholder: 'Kode ruangan', ariaLabel: 'Kode ruangan', maxLength: 5, autocomplete: 'off' });
     isi.replaceChildren(el('button', { onclick: buat }, '➕ Buat ruangan'), el('p', {}, 'atau gabung ke ruangan teman:'), input,
       el('button', { onclick: () => gabung(input.value.trim().toUpperCase()) }, '🚪 Gabung'));
@@ -134,6 +152,7 @@ function bukaOnline() {
   function pasang(c) {
     sambungan = c;
     c.on('open', () => {
+      chat.buka();
       if (saya === 0) pilihGame();
       else { status.textContent = '🟢 Terhubung! Menunggu teman memilih game...'; isi.replaceChildren(); }
     });
@@ -141,8 +160,11 @@ function bukaOnline() {
       if (!area.isConnected) return;
       if (d?.t === 'mulai' && GAME_ONLINE[d.v]) mulaiGame(d.v);
       else if (d?.t === 'langkah') terima?.(d.v);
+      else if (d?.t === 'chat') chat.terima(d.v, d.nama);
     });
-    c.on('close', () => { if (area.isConnected) { awal(); status.textContent = '🔌 Teman keluar.'; } });
+    const putus = () => { if (area.isConnected && sambungan === c) { awal(); status.textContent = '🔌 Teman keluar.'; } };
+    c.on('close', putus);
+    c.on('iceStateChanged', keadaan => { if (keadaan === 'failed' || keadaan === 'closed') putus(); });
   }
 
   // Menyiapkan PeerJS, lalu menjalankan lanjut() setelah terhubung ke layanan.
@@ -177,8 +199,34 @@ function bukaOnline() {
     siapkan(undefined, () => pasang(peer.connect('zahraan1-' + kode, { reliable: true })));
   }
 
+  window.addEventListener('pagehide', awal); // tab ditutup atau dimuat ulang
   awal();
   status.textContent = 'Main bareng teman dari HP masing-masing.';
+}
+
+// Kotak chat. Pesan hanya ada di layar (tidak disimpan di mana pun).
+function buatChat(kirimPesan) {
+  const daftar = el('div', { className: 'chat-isi', ariaLive: 'polite' });
+  const input = el('input', { className: 'isian', placeholder: 'Tulis pesan...', ariaLabel: 'Tulis pesan', maxLength: 200, autocomplete: 'off' });
+  function tambah(teks, dariSaya, nama) {
+    daftar.append(el('p', { className: dariSaya ? 'saya' : '' }, el('b', {}, (dariSaya ? 'Kamu' : nama) + ': '), teks));
+    while (daftar.children.length > 100) daftar.firstChild.remove();
+    daftar.scrollTop = daftar.scrollHeight;
+  }
+  const form = el('form', { onsubmit: e => {
+    e.preventDefault();
+    const teks = input.value.trim();
+    if (!teks || !kirimPesan(teks)) return;
+    tambah(teks, true);
+    input.value = '';
+  } }, input, el('button', { type: 'submit' }, 'Kirim'));
+  const kotak = el('div', { className: 'chat', hidden: true }, el('b', {}, '💬 Chat'), daftar, form);
+  return {
+    kotak,
+    terima: (teks, nama) => tambah(String(teks).slice(0, 200), false, String(nama || 'Teman').slice(0, 20)),
+    buka: () => { kotak.hidden = false; },
+    hapus: () => { daftar.replaceChildren(); input.value = ''; kotak.hidden = true; },
+  };
 }
 
 // Tambahkan tombol Game Online ke laci ☰.
