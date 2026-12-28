@@ -43,10 +43,6 @@ func routes() http.Handler {
 	mux.HandleFunc("POST /api/catur", api(catur))
 	mux.HandleFunc("POST /api/ular", api(ular))
 	mux.HandleFunc("POST /api/juragan", api(juragan))
-	mux.HandleFunc("POST /api/masuk", api(masuk))
-	mux.HandleFunc("POST /api/keluar", api(keluar))
-	mux.HandleFunc("POST /api/poin", api(tambahPoin))
-	mux.HandleFunc("POST /api/papan", api(papan))
 	sub, err := fs.Sub(webFS, "web")
 	if err != nil {
 		log.Fatal(err)
