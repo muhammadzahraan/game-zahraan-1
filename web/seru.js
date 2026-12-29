@@ -34,6 +34,7 @@ function mainLapar(area) {
       g.fillStyle = i === 0 ? '#fde047' : '#4ade80';
       g.fillRect(x * P + 1, y * P + 1, P - 2, P - 2);
     });
+    window.gambar3D?.(kanvas, N, ular, apel); // tampilan 3D kalau dipilih
   }
   function selesai() {
     clearInterval(timer);
