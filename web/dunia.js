@@ -1,5 +1,5 @@
 'use strict';
-// Dunia Balok: kota balok 3D yang bebas dijelajahi + lompat rintangan. Dimuat paling akhir.
+// Dunia Balok: kota balok 3D bersama teman + lompat rintangan. Dimuat paling akhir.
 
 const URL_THREE = window.URL_THREE || 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js';
 const LEVEL_MAKS = 10;
@@ -8,14 +8,29 @@ document.head.append(el('style', {}, `
 .dunia { position: fixed; inset: 0; z-index: 100; background: #7dd3fc; touch-action: none; user-select: none; -webkit-user-select: none; }
 .dunia canvas { display: block; width: 100%; height: 100%; }
 .dunia button { position: absolute; margin: 0; touch-action: none; }
-.dunia-info { position: absolute; top: .5rem; left: 4.2rem; right: .5rem; background: #0009; color: #fff; border-radius: .8rem; padding: .4rem .7rem; font-weight: 700; }
+.dunia-info { position: absolute; top: .5rem; left: 4.2rem; right: 4.2rem; background: #0009; color: #fff; border-radius: .8rem; padding: .4rem .7rem; font-weight: 700; }
 .dunia .dunia-menu { top: .5rem; left: .5rem; width: 3rem; height: 3rem; padding: 0; font-size: 1.6rem; background: #111827; color: #fff; border: 2px solid #fff; border-radius: .6rem; }
 .dunia-panel { position: absolute; inset: 0; background: #000a; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .6rem; color: #fff; }
 .dunia-panel[hidden] { display: none; }
 .dunia .dunia-panel button { position: static; width: min(80%, 320px); background: #374151; color: #fff; }
 .dunia .dunia-panel .keluar { background: #dc2626; }
-.dunia-ucapan { position: absolute; left: 50%; top: 4.5rem; transform: translateX(-50%); width: max-content; max-width: 85%; background: #fff; color: #111; border-radius: 1rem; padding: .5rem .9rem; font-weight: 700; }
+.dunia-ucapan { position: absolute; left: 50%; top: 5.5rem; transform: translateX(-50%); width: max-content; max-width: 85%; background: #fff; color: #111; border-radius: 1rem; padding: .5rem .9rem; font-weight: 700; }
 .dunia-ucapan:empty { display: none; }
+.dunia .dunia-tombol-chat { top: .5rem; right: .5rem; width: 3rem; height: 3rem; padding: 0; font-size: 1.3rem; }
+.dunia-chat { position: absolute; top: 4rem; right: .5rem; width: min(92%, 360px); background: #111827dd; color: #fff; border-radius: 1rem; padding: .6rem; }
+.dunia-chat[hidden] { display: none; }
+.dunia-chat .isi { height: 30vh; overflow-y: auto; touch-action: pan-y; text-align: left; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.dunia-chat .isi p { margin: .25rem 0; }
+.dunia-chat .isi b { color: #fde047; }
+.dunia-chat form { display: flex; gap: .3rem; margin-top: .4rem; }
+.dunia-chat input { flex: 1; min-width: 0; width: auto; margin: 0; user-select: text; -webkit-user-select: text; }
+.dunia .dunia-chat button { position: static; }
+.dunia-daftar { display: flex; flex-direction: column; gap: .5rem; max-width: 320px; margin: 0 auto; }
+.dunia-daftar input { width: 100%; box-sizing: border-box; }
+.dunia-daftar .aktif { background: #fde047; outline: 3px solid #fff; }
+.warna-baju { display: flex; justify-content: center; flex-wrap: wrap; gap: .3rem; }
+.warna-baju button { width: 2.6rem; height: 2.6rem; margin: 0; padding: 0; }
+.warna-baju .aktif { outline: 4px solid #fff; }
 .dunia .arahan { width: 3.6rem; height: 3.6rem; font-size: 1.4rem; opacity: .85; padding: 0; }
 .dunia .lompat { right: 1rem; bottom: 2rem; width: 5rem; height: 5rem; border-radius: 50%; font-size: 1rem; opacity: .9; }
 .tombol-dunia { display: block; margin: .5rem auto; font-size: 1.3rem; background: #fde047; }
@@ -69,13 +84,161 @@ const WARGA = [
   { nama: 'Joko', baju: '#3b82f6', x: 2, z: 17, ucap: 'Ada koin di atas atap. Naik lewat peti!' },
 ];
 
+const BAJU = ['#14b8a6', '#ef4444', '#3b82f6', '#a855f7', '#f97316', '#111827'];
+
+// Data dari pemain lain selalu dirapikan dulu sebelum dipakai.
+const teksAman = (v, maks) => String(v ?? '').slice(0, maks);
+const angkaAman = v => (Number.isFinite(v) ? v : 0);
+const rapikanPemain = (d, id) => ({ id: teksAman(id, 60), nama: teksAman(d?.nama, 16) || 'Teman', kelamin: d?.kelamin === 'P' ? 'P' : 'L',
+  baju: Math.abs(Math.trunc(angkaAman(d?.baju))) % BAJU.length, tempat: d?.tempat === 'rintangan' ? 'rintangan' : 'kota',
+  level: angkaAman(d?.level), x: angkaAman(d?.x), y: angkaAman(d?.y), z: angkaAman(d?.z), hadap: angkaAman(d?.hadap) });
+
+// Chat disimpan di browser tiap pemain (200 pesan terakhir), lalu saling disalin.
+function simpananChat(kode) {
+  const kunci = 'chat-kota:' + kode;
+  let daftar = [];
+  try { daftar = JSON.parse(localStorage.getItem(kunci)) || []; } catch {}
+  return {
+    semua: () => daftar,
+    // Mengembalikan true kalau ada pesan baru.
+    gabung(pesanBaru) {
+      const ada = new Set(daftar.map(c => c.id));
+      let berubah = false;
+      for (const c of Array.isArray(pesanBaru) ? pesanBaru.slice(-200) : []) {
+        const id = teksAman(c?.id, 60), teks = teksAman(c?.teks, 150);
+        if (!id || !teks || ada.has(id)) continue;
+        ada.add(id);
+        daftar.push({ id, teks, nama: teksAman(c.nama, 16) || 'Teman', waktu: angkaAman(c.waktu) });
+        berubah = true;
+      }
+      if (berubah) {
+        daftar = daftar.sort((a, b) => a.waktu - b.waktu).slice(-200);
+        try { localStorage.setItem(kunci, JSON.stringify(daftar)); } catch {}
+      }
+      return berubah;
+    },
+  };
+}
+
+// Sambungan antarpemain tanpa database. Pemain pertama jadi "tuan rumah" yang meneruskan data.
+// Kalau tuan rumah keluar, pemain lain otomatis menggantikannya.
+function sambungKota(kode, riwayat, dataSaya, saatPemain, saatChat) {
+  const idRumah = 'zahraan1-kota-' + kode;
+  let peer = null, rumah = null, tuan = false, mati = false, ulang = null, dengar = 0;
+  const tamu = new Map(); // khusus tuan rumah: id -> { c, data, terakhir }
+  const kirim = (c, data) => { if (c?.open) c.send(data); };
+  const sebar = data => { for (const t of tamu.values()) kirim(t.c, data); };
+  const terimaChat = daftar => { if (!riwayat.gabung(daftar)) return false; saatChat(); return true; };
+
+  function mulaiUlang() {
+    if (mati || ulang) return;
+    peer?.destroy();
+    peer = rumah = null; tuan = false; tamu.clear(); saatPemain([]);
+    ulang = setTimeout(() => { ulang = null; gabungRumah(); }, 500 + Math.random() * 2000);
+  }
+  // Coba masuk ke tuan rumah. Kalau belum ada, kita yang jadi tuan rumah.
+  function gabungRumah() {
+    if (mati) return;
+    const p = peer = new Peer(undefined, window.OPSI_PEER);
+    dengar = Date.now();
+    p.on('open', () => {
+      const c = rumah = p.connect(idRumah, { reliable: true });
+      c.on('open', () => { dengar = Date.now(); kirim(c, { t: 'riwayat', v: riwayat.semua() }); });
+      c.on('data', d => {
+        if (peer !== p) return;
+        dengar = Date.now();
+        if (d?.t === 'dunia' && Array.isArray(d.v)) saatPemain(d.v.filter(x => x?.id !== p.id).map(x => rapikanPemain(x, x?.id)));
+        else if (d?.t === 'riwayat') terimaChat(d.v);
+      });
+      c.on('close', () => { if (peer === p) mulaiUlang(); });
+    });
+    p.on('error', e => { if (peer !== p) return; if (e.type === 'peer-unavailable') jadiRumah(); else mulaiUlang(); });
+  }
+  function jadiRumah() {
+    peer.destroy();
+    const p = peer = new Peer(idRumah, window.OPSI_PEER);
+    rumah = null;
+    dengar = Date.now();
+    p.on('open', () => { tuan = true; });
+    p.on('error', () => { if (peer === p) mulaiUlang(); });
+    p.on('connection', c => {
+      if (tamu.size >= 15) { c.on('open', () => c.close()); return; }
+      c.on('open', () => tamu.set(c.peer, { c, data: null, terakhir: Date.now() }));
+      c.on('data', d => {
+        const t = tamu.get(c.peer);
+        if (peer !== p || !t) return;
+        t.terakhir = Date.now();
+        if (d?.t === 'pos') t.data = rapikanPemain(d.v, c.peer);
+        else if (d?.t === 'riwayat' && Array.isArray(d.v)) {
+          if (terimaChat(d.v)) sebar({ t: 'riwayat', v: riwayat.semua() });
+          else kirim(c, { t: 'riwayat', v: riwayat.semua() });
+        }
+      });
+      c.on('close', () => tamu.delete(c.peer));
+    });
+  }
+
+  // 10 kali per detik: kirim posisi.
+  const jam = setInterval(() => {
+    if (mati || !peer) return;
+    const kini = Date.now();
+    if (tuan) {
+      for (const [id, t] of tamu) if (kini - t.terakhir > 8000) { t.c.close(); tamu.delete(id); }
+      const lain = [...tamu.values()].filter(t => t.data).map(t => t.data);
+      sebar({ t: 'dunia', v: [rapikanPemain(dataSaya(), idRumah), ...lain] });
+      saatPemain(lain);
+    } else {
+      if (kini - dengar > 8000) return mulaiUlang();
+      kirim(rumah, { t: 'pos', v: dataSaya() });
+    }
+  }, 100);
+
+  muatPeerJS().then(gabungRumah, () => saatChat('❌ Gagal memuat fitur teman. Cek internet.'));
+
+  return {
+    status: () => (tuan || rumah?.open ? '' : 'menyambung...'),
+    chat(nama, teks) {
+      const c = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), waktu: Date.now(), nama, teks };
+      terimaChat([c]);
+      if (tuan) sebar({ t: 'riwayat', v: [c] });
+      else kirim(rumah, { t: 'riwayat', v: [c] });
+    },
+    tutup() { mati = true; clearInterval(jam); clearTimeout(ulang); peer?.destroy(); },
+  };
+}
+
 function mainDunia(area) {
   const pesan = kotakPesan();
-  const tombol = el('button', { className: 'tombol-dunia', onclick: mulai }, '▶️ Masuk ke Dunia');
-  area.append(pesan, tombol);
-  mulai(); // langsung masuk
+  const profil = { nama: '', kelamin: 'L', baju: 0, kode: 'utama' };
+  try {
+    Object.assign(profil, JSON.parse(localStorage.getItem('profil-dunia')));
+  } catch {}
+  const nama = el('input', { className: 'isian', maxLength: 16, ariaLabel: 'Nama di kota', placeholder: 'Nama kamu', value: profil.nama || pemain || '' });
+  const kode = el('input', { className: 'isian', maxLength: 16, ariaLabel: 'Kode kota', value: profil.kode, autocomplete: 'off' });
+  // Sekelompok tombol yang salah satunya aktif.
+  function pilihan(daftar, kunci, gaya) {
+    const tombolnya = daftar.map(([nilai, teks]) => el('button', { type: 'button', ariaLabel: gaya ? 'Warna baju ' + (nilai + 1) : teks, style: gaya?.(nilai) || '',
+      className: profil[kunci] === nilai ? 'aktif' : '', onclick: e => {
+        profil[kunci] = nilai;
+        for (const t of tombolnya) t.classList.toggle('aktif', t === e.currentTarget);
+      } }, teks));
+    return tombolnya;
+  }
+  const tombol = el('button', { className: 'tombol-dunia', onclick: mulai }, '▶️ Masuk ke Kota');
+  area.append(pesan, el('div', { className: 'dunia-daftar' },
+    el('label', {}, 'Nama', nama),
+    el('div', {}, ...pilihan([['L', '👦 Laki-laki'], ['P', '👧 Perempuan']], 'kelamin')),
+    el('div', {}, 'Warna baju'),
+    el('div', { className: 'warna-baju' }, ...pilihan(BAJU.map((w, i) => [i, '']), 'baju', i => 'background:' + BAJU[i])),
+    el('label', {}, 'Kode kota (teman harus memakai kode yang sama)', kode),
+    tombol));
+  pesan.textContent = 'Buat karaktermu, lalu masuk.';
 
   async function mulai() {
+    profil.nama = nama.value.trim().slice(0, 16);
+    if (!profil.nama) { pesan.textContent = 'Isi nama dulu ya.'; return; }
+    profil.kode = kode.value.toLowerCase().replace(/[^a-z0-9]/g, '') || 'utama';
+    try { localStorage.setItem('profil-dunia', JSON.stringify(profil)); } catch {}
     tombol.disabled = true;
     pesan.textContent = 'Memuat dunia 3D...';
     let T;
@@ -95,13 +258,8 @@ function mainDunia(area) {
     const ucapan = el('div', { className: 'dunia-ucapan' });
     const layarDunia = el('div', { className: 'dunia' }, mesin.domElement, info, ucapan);
     document.body.append(layarDunia);
-    let level = 1, tempat = 'kota', warnaBaju = 0, nama = 'Kamu';
-    try {
-      level = Math.min(LEVEL_MAKS, Math.max(1, Number(localStorage.getItem('level-dunia')) || 1));
-      warnaBaju = Number(localStorage.getItem('baju-dunia')) || 0;
-      nama = localStorage.getItem('pemain') || nama;
-    } catch {}
-    const BAJU = ['#14b8a6', '#ef4444', '#3b82f6', '#a855f7', '#f97316', '#111827'];
+    let level = 1, tempat = 'kota';
+    try { level = Math.min(LEVEL_MAKS, Math.max(1, Number(localStorage.getItem('level-dunia')) || 1)); } catch {}
 
     const dunia = new T.Scene();
     dunia.background = new T.Color('#7dd3fc');
@@ -133,25 +291,35 @@ function mainDunia(area) {
     }
 
     // Orang balok: dipakai untuk pemain dan warga.
-    function buatOrang(baju, namanya) {
+    function buatOrang(baju, namanya, kelamin = 'L') {
       const badan = new T.Group();
       dunia.add(badan);
       const bagian = (l, t, p, warna, x, y, z = 0) => { const m = kubus(l, t, p, warna, badan); m.position.set(x, y, z); return m; };
       const dada = bagian(0.7, 0.7, 0.4, baju, 0, 0.95);
       bagian(0.55, 0.5, 0.5, '#fcd9a8', 0, 1.55);
-      bagian(0.6, 0.15, 0.55, '#7c3aed', 0, 1.85); // topi
+      const warnaBadan = [dada];
+      if (kelamin === 'P') {
+        bagian(0.62, 0.18, 0.58, '#78350f', 0, 1.86);        // rambut atas
+        bagian(0.66, 0.85, 0.16, '#78350f', 0, 1.42, 0.3);   // rambut panjang
+        bagian(0.18, 0.18, 0.18, '#f472b6', 0.24, 2, 0);     // pita
+        warnaBadan.push(bagian(0.92, 0.3, 0.55, baju, 0, 0.55)); // rok
+      } else {
+        bagian(0.58, 0.14, 0.53, '#1f2937', 0, 1.82);        // rambut pendek
+        bagian(0.6, 0.12, 0.75, '#7c3aed', 0, 1.93, -0.1);   // topi
+      }
       bagian(0.08, 0.08, 0.02, '#111827', -0.12, 1.6, -0.26);
       bagian(0.08, 0.08, 0.02, '#111827', 0.12, 1.6, -0.26);
       const kaki = [-0.18, 0.18].map(x => bagian(0.3, 0.6, 0.35, '#1e3a8a', x, 0.3));
       const tangan = [-0.47, 0.47].map(x => bagian(0.2, 0.65, 0.3, '#fcd9a8', x, 0.95));
       tulisan(namanya, badan, 0, 2.35, 0, 0.8);
-      return { badan, dada, kaki, tangan };
+      return { badan, warnaBadan, kaki, tangan };
     }
     function ayunkan(o, ayun, lompat) {
       o.kaki.forEach((k, i) => { k.rotation.x = i ? ayun : -ayun; });
       o.tangan.forEach((k, i) => { k.rotation.x = lompat ? -2.6 : (i ? -ayun : ayun); });
     }
-    const saya = buatOrang(BAJU[warnaBaju % BAJU.length], nama);
+    const saya = buatOrang(BAJU[profil.baju % BAJU.length], profil.nama, profil.kelamin);
+    const teman = new Map(); // pemain lain: id -> { o, data, ciri }
     const warga = WARGA.map(w => ({ ...w, o: buatOrang(w.baju, w.nama) }));
 
     let alas, koin, pemain, titikAman, jumlahKoin, jatuh, waktu, selesai;
@@ -278,9 +446,9 @@ function mainDunia(area) {
         pilihanMenu('▶️ Lanjutkan', () => {}),
         pilihanMenu('🔁 Ulang dari titik simpan', hidup),
         pilihanMenu('👕 Ganti warna baju', () => {
-          warnaBaju = (warnaBaju + 1) % BAJU.length;
-          saya.dada.material.color.set(BAJU[warnaBaju]);
-          simpan('baju-dunia', warnaBaju);
+          profil.baju = (profil.baju + 1) % BAJU.length;
+          for (const m of saya.warnaBadan) m.material.color.set(BAJU[profil.baju]);
+          simpan('profil-dunia', JSON.stringify(profil));
           bukaPanel(true);
         }),
         tempat === 'kota' ? pilihanMenu(`🏁 Main Rintangan (level ${level})`, () => muat('rintangan')) : pilihanMenu('🏙️ Kembali ke Kota', () => muat('kota')),
@@ -288,11 +456,68 @@ function mainDunia(area) {
         pilihanMenu('🚪 Keluar dari Dunia Balok', () => { tutup(); menu(); }, 'keluar'));
     }
 
+    // Chat.
+    const riwayat = simpananChat(profil.kode);
+    const isiChat = el('div', { className: 'isi', ariaLive: 'polite' });
+    const ketik = el('input', { className: 'isian', maxLength: 150, ariaLabel: 'Tulis pesan', placeholder: 'Tulis pesan...', autocomplete: 'off' });
+    let belumDibaca = 0, jumlahChat = riwayat.semua().length, gagalSambung = '';
+    const tombolChat = el('button', { className: 'dunia-tombol-chat', ariaLabel: 'Chat', onclick: () => bukaChat(kotakChat.hidden) }, '💬');
+    const kotakChat = el('div', { className: 'dunia-chat', hidden: true }, isiChat,
+      el('form', { onsubmit: e => {
+        e.preventDefault();
+        const teks = ketik.value.trim();
+        if (!teks) return;
+        ketik.value = '';
+        jaringan.chat(profil.nama, teks);
+      } }, ketik, el('button', { type: 'submit' }, 'Kirim')));
+    function tampilChat() {
+      isiChat.replaceChildren(...riwayat.semua().map(c => el('p', { title: new Date(c.waktu).toLocaleString('id-ID') }, el('b', {}, c.nama + ': '), c.teks)));
+      isiChat.scrollTop = isiChat.scrollHeight;
+    }
+    function bukaChat(tampil) {
+      kotakChat.hidden = !tampil;
+      if (!tampil) return ketik.blur();
+      tekan.clear();
+      belumDibaca = 0;
+      tombolChat.textContent = '💬';
+      tampilChat();
+    }
+    function saatChat(galat) {
+      if (galat) { gagalSambung = galat; return; }
+      const baru = riwayat.semua().length - jumlahChat;
+      jumlahChat = riwayat.semua().length;
+      tampilChat();
+      if (kotakChat.hidden) { belumDibaca += Math.max(1, baru); tombolChat.textContent = '💬' + Math.min(belumDibaca, 99); }
+    }
+
+    // Pemain lain.
+    function saatPemain(daftar) {
+      const ada = new Set();
+      for (const d of daftar) {
+        ada.add(d.id);
+        const ciri = d.nama + '|' + d.kelamin + '|' + d.baju;
+        let t = teman.get(d.id);
+        if (t?.ciri !== ciri) {
+          if (t) buang(t.o.badan);
+          t = { o: buatOrang(BAJU[d.baju], d.nama, d.kelamin), ciri };
+          t.o.badan.position.set(d.x, d.y, d.z);
+          t.o.badan.visible = false;
+          teman.set(d.id, t);
+        }
+        t.data = d;
+      }
+      for (const [id, t] of teman) if (!ada.has(id)) { buang(t.o.badan); teman.delete(id); }
+    }
+    const dataSaya = () => ({ nama: profil.nama, kelamin: profil.kelamin, baju: profil.baju, tempat, level,
+      x: pemain.x, y: pemain.y, z: pemain.z, hadap: pemain.hadap });
+
     // Kendali: keyboard, tombol layar, dan mouse/jari untuk memutar kamera.
     const tekan = new Set();
     let sudut = 0, miring = 0.45, jauh = 8, seret = null;
     const KUNCI = { KeyW: 'maju', ArrowUp: 'maju', KeyS: 'mundur', ArrowDown: 'mundur', KeyA: 'kiri', ArrowLeft: 'kiri', KeyD: 'kanan', ArrowRight: 'kanan', Space: 'lompat' };
-    const turun = e => { if (e.code === 'Escape') return bukaPanel(panel.hidden); if (KUNCI[e.code]) { e.preventDefault(); tekan.add(KUNCI[e.code]); } };
+    const turun = e => {
+      if (e.target.tagName === 'INPUT') { if (e.code === 'Escape') bukaChat(false); return; } // sedang mengetik
+      if (e.code === 'Escape') return bukaPanel(panel.hidden); if (KUNCI[e.code]) { e.preventDefault(); tekan.add(KUNCI[e.code]); } };
     const naik = e => tekan.delete(KUNCI[e.code]);
     const lepas = () => { tekan.clear(); seret = null; };
     addEventListener('keydown', turun);
@@ -309,7 +534,7 @@ function mainDunia(area) {
       el('button', { className: 'dunia-menu', ariaLabel: 'Menu Dunia Balok', onclick: () => bukaPanel(panel.hidden) }, '☰'),
       tahan('maju', '⬆️', 'arahan', 'left:4.6rem;bottom:8.4rem'), tahan('kiri', '⬅️', 'arahan', 'left:.8rem;bottom:4.6rem'),
       tahan('kanan', '➡️', 'arahan', 'left:8.4rem;bottom:4.6rem'), tahan('mundur', '⬇️', 'arahan', 'left:4.6rem;bottom:.8rem'),
-      tahan('lompat', 'Lompat', 'lompat'), lanjut, panel);
+      tahan('lompat', 'Lompat', 'lompat'), tombolChat, kotakChat, lanjut, panel);
     // Tombol ☰ harus tetap bisa ditekan saat panel terbuka.
     layarDunia.append(layarDunia.querySelector('.dunia-menu'));
     const kanvas = mesin.domElement;
@@ -342,6 +567,16 @@ function mainDunia(area) {
       saya.badan.rotation.y = pemain.hadap;
       ayunkan(saya, (ax || az) && pemain.injak ? Math.sin(waktu * 14) * 0.7 : 0, !pemain.injak);
       for (const k of koin) k.m.rotation.y += 0.05;
+      for (const t of teman.values()) {
+        const d = t.data, o = t.o.badan;
+        const terlihat = d.tempat === tempat && (tempat === 'kota' || d.level === level);
+        const gerak = Math.hypot(d.x - o.position.x, d.z - o.position.z);
+        if (!o.visible || gerak > 6) o.position.set(d.x, d.y, d.z); // muncul atau pindah jauh
+        else o.position.lerp({ x: d.x, y: d.y, z: d.z }, 0.25);
+        o.visible = terlihat;
+        o.rotation.y = d.hadap;
+        ayunkan(t.o, gerak > 0.05 ? Math.sin(performance.now() / 70) * 0.7 : 0);
+      }
       if (tempat === 'kota') {
         let bicara = '';
         warga.forEach((w, i) => {
@@ -365,7 +600,7 @@ function mainDunia(area) {
       }
       kamera.position.set(pemain.x + Math.sin(sudut) * Math.cos(miring) * jauh, pemain.y + 1.2 + Math.sin(miring) * jauh, pemain.z + Math.cos(sudut) * Math.cos(miring) * jauh);
       kamera.lookAt(pemain.x, pemain.y + 1.2, pemain.z);
-      info.textContent = `${tempat === 'kota' ? '🏙️ Kota' : 'Level ' + level} · 🪙 ${jumlahKoin}/${koin.length} · Jatuh ${jatuh}`;
+      info.textContent = `${tempat === 'kota' ? '🏙️ Kota' : 'Level ' + level} · 🪙 ${jumlahKoin}/${koin.length} · Jatuh ${jatuh} · ${gagalSambung || jaringan.status() || '👥 ' + (teman.size + 1)}`;
       mesin.render(dunia, kamera);
       requestAnimationFrame(putar);
     }
@@ -375,6 +610,7 @@ function mainDunia(area) {
       removeEventListener('keydown', turun);
       removeEventListener('keyup', naik);
       removeEventListener('blur', lepas);
+      jaringan.tutup();
       mesin.dispose();
       mesin.forceContextLoss();
       layarDunia.remove();
@@ -382,13 +618,16 @@ function mainDunia(area) {
     }
 
     muat('kota');
-    window.ujiDunia = { langkah, muat, keadaan: () => ({ pemain, alas, selesai, jatuh, tempat, jumlahKoin }), atur: n => { level = n; muat('rintangan'); } }; // untuk pengujian
+    tampilChat();
+    const jaringan = sambungKota(profil.kode, riwayat, dataSaya, saatPemain, saatChat);
+    window.addEventListener('pagehide', () => tutup(), { once: true });
+    window.ujiDunia = { langkah, muat, keadaan: () => ({ pemain, alas, selesai, jatuh, tempat, jumlahKoin }), teman: () => [...teman.values()].map(t => ({ ...t.data, terlihat: t.o.badan.visible })), atur: n => { level = n; muat('rintangan'); } }; // untuk pengujian
     requestAnimationFrame(putar);
   }
 }
 
 tambahGame('dunia', '🧱 Dunia Balok', ['Jelajahi kota balok: naik atap, kumpulkan koin, ajak warga bicara.', 'Masuk gerbang ungu untuk main lompat rintangan.',
-  'Komputer: WASD atau tombol panah untuk jalan, Spasi untuk lompat, geser mouse untuk memutar kamera.', 'Keluar lewat tombol ☰ di dalam Dunia Balok.'], mainDunia, aturan(/Berhasil/, 'hitung', 'level selesai'));
+  'Komputer: WASD atau tombol panah untuk jalan, Spasi untuk lompat, geser mouse untuk memutar kamera.', 'Teman dengan kode kota yang sama akan muncul. Tombol 💬 untuk chat.', 'Keluar lewat tombol ☰ di dalam Dunia Balok.'], mainDunia, aturan(/Berhasil/, 'hitung', 'level selesai'));
 
 const masukDunia = () => { bukaLaci(false); buka('dunia'); };
 
