@@ -1,9 +1,37 @@
 'use strict';
 // Pilihan tampilan 2D / 3D di menu ☰. Harus dimuat paling akhir.
-// 3D digambar sendiri di canvas, tidak perlu library tambahan.
+// Tidak perlu library tambahan: Ular Lapar digambar sendiri dalam 3D,
+// game lain dibuat miring dan timbul dengan CSS.
 
 let mode3D = false;
 try { mode3D = localStorage.getItem('tampilan') === '3d'; } catch {}
+
+// Daftar game yang punya tampilan 3D.
+const GAME_3D = ['lapar', 'ttt', 'catur', 'juragan', 'ular', 'ingatan', 'empat', 'ranjau', 'tikus', 'warna', 'geser',
+  'gabung', 'beda', 'urut', 'lampu', 'reversi', 'lima', 'sudoku', 'menara', 'congklak', 'kotak',
+  'lebah', 'lari', 'bata', 'balok', 'pong', 'buah', 'balon', 'katak'];
+
+const PAPAN = ':is(.papan, .menara, .congklak, .titik-kotak)';
+document.head.append(el('style', {}, `
+body.mode3d ${PAPAN} { box-sizing: border-box; transform: perspective(900px) rotateX(32deg); background: #6d28d9; padding: 8px; border-radius: .8rem; box-shadow: 0 10px 0 #4c1d95, 0 18px 0 #2e1065, 0 30px 24px #000a; margin-bottom: 1.5rem; }
+body.mode3d .papan { gap: 4px; filter: none; width: min(90%, 560px); }
+body.mode3d ${PAPAN} > * { filter: drop-shadow(0 5px 0 #0009); }
+body.mode3d ${PAPAN} > button:active { filter: none; translate: 0 5px; }
+body.mode3d canvas:not(.arena) { transform: perspective(900px) rotateX(24deg); box-shadow: 0 8px 0 #a16207, 0 15px 0 #713f12, 0 26px 20px #000a; margin-bottom: 1.5rem; }
+`));
+document.body.classList.toggle('mode3d', mode3D);
+
+// Canvas yang miring: hitung ulang posisi sentuhan supaya tetap tepat.
+for (const jenis of ['pointerdown', 'pointermove', 'pointerup', 'click']) {
+  document.addEventListener(jenis, e => {
+    const k = e.target;
+    if (!mode3D || k.tagName !== 'CANVAS') return;
+    const kotak = k.getBoundingClientRect();
+    const x = kotak.left + (e.offsetX + k.clientLeft) * kotak.width / k.offsetWidth;
+    const y = kotak.top + (e.offsetY + k.clientTop) * kotak.height / k.offsetHeight;
+    Object.defineProperties(e, { clientX: { value: x }, clientY: { value: y } });
+  }, true);
+}
 
 // Dipanggil Ular Lapar setiap selesai menggambar versi 2D.
 window.gambar3D = (kanvas, N, ular, apel) => {
@@ -51,6 +79,7 @@ window.gambar3D = (kanvas, N, ular, apel) => {
 function pilihTampilan(tiga) {
   mode3D = tiga;
   try { localStorage.setItem('tampilan', tiga ? '3d' : '2d'); } catch {}
+  document.body.classList.toggle('mode3d', tiga);
   bukaLaci(false);
   menu(); // kembali ke daftar game agar tampilan baru dipakai
 }
@@ -62,8 +91,24 @@ function layarTampilan() {
     el('h2', {}, '🕹️ Tampilan'),
     pilihan('🟦 Main 2D', !mode3D, () => pilihTampilan(false)),
     pilihan('🧊 Main 3D', mode3D, () => pilihTampilan(true)),
-    el('p', {}, 'Untuk sekarang, 3D baru ada di 🍎 Ular Lapar.'));
+    el('p', {}, `Mode 3D menampilkan ${GAME_3D.length} game.`));
 }
+
+// Di mode 3D, daftar game hanya berisi game yang punya tampilan 3D.
+const menuSemua = menu;
+menu = () => {
+  menuSemua();
+  if (!mode3D) return;
+  const ids = GAME_3D.filter(id => GAME[id]);
+  const daftar = el('div', { className: 'menu' }, ...ids.map(id => el('button', { onclick: () => buka(id) }, GAME[id].judul)));
+  const cari = el('input', { className: 'isian', placeholder: '🔍 Cari game 3D...', ariaLabel: 'Cari game', oninput: () => {
+    for (const b of daftar.children) b.hidden = !b.textContent.toLowerCase().includes(cari.value.toLowerCase());
+  } });
+  layar.replaceChildren(el('p', {}, `🧊 Mode 3D: pilih dari ${ids.length} permainan`), cari,
+    el('button', { onclick: () => buka(ids[acak(ids.length)]) }, '🎁 Game acak'), daftar);
+};
+kembali.onclick = menu;
+if (mode3D) menu();
 
 // Tambahkan tombol 2D & 3D ke laci ☰.
 const layarPilihanSebelumTampilan = layarPilihan;
