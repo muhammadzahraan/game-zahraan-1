@@ -242,11 +242,35 @@ function main3D(T, id) {
         ...daftar.map((p, i) => el('div', {}, el('span', {}, `${i + 1}. ${p.nama}`), el('span', {}, `${p.koin}🪙`))),
         ...(status ? [el('small', {}, status)] : []));
     }
-    // Kolom "level" dipakai untuk mengirim jumlah koin ke pemain lain.
-    const jaringan = sambungKota(kode, riwayat,
-      () => ({ nama: profilDunia().nama, level: Math.floor(koin) }),
-      daftar => { pemainLain = daftar; },
-      galat => { if (galat) galatSambung = '❌ Teman tidak tersambung'; else pesanBaru(); });
+    // ===== Pilihan Online / Offline =====
+    let jaringan = { status: () => '📴 Offline', chat() {}, tutup() {} };
+    let mulai = false, pelan = false;
+    function pilihMode(online) {
+      pilihan.remove();
+      mulai = true;
+      if (online) {
+        // Kolom "level" dipakai untuk mengirim jumlah koin ke pemain lain.
+        jaringan = sambungKota(kode, riwayat,
+          () => ({ nama: profilDunia().nama, level: Math.floor(koin) }),
+          daftar => { pemainLain = daftar; },
+          galat => { if (galat) galatSambung = '❌ Teman tidak tersambung'; else pesanBaru(); });
+      } else {
+        riwayat.semua = () => []; // offline: chat hanya berisi pengumuman
+        kotakChat.querySelector('form').style.display = 'none';
+      }
+      tampilSkor();
+    }
+    const pilihan = el('div', { className: 'dunia-panel', style: 'z-index:5' },
+      el('h2', {}, '🥚 Curi Telur'),
+      el('button', { onclick: () => pilihMode(true) }, '🌐 Online (bareng teman)'),
+      el('button', { onclick: () => pilihMode(false) }, '📴 Offline (main sendiri)'));
+    const tombolPelan = el('button', { style: 'right:.5rem;top:4rem;padding:.3rem .6rem', onclick: () => {
+      pelan = !pelan;
+      tombolPelan.textContent = pelan ? '🐢 Pelan' : '🚀 Ngebut';
+      tombolPelan.blur();
+    } }, '🚀 Ngebut');
+    const laju = () => (pelan ? 8 : 7 + bonus) * (saya.bawa ? 0.7 : 1);
+    akar.append(tombolPelan, pilihan);
     const jamSkor = setInterval(() => {
       // Keluar dari game: putuskan sambungan supaya nama hilang dari leaderboard teman.
       if (!akar.isConnected) { clearInterval(jamSkor); jaringan.tutup(); return; }
@@ -320,7 +344,6 @@ function main3D(T, id) {
     const HARGA_BASIS = Array.from({ length: LEVEL_UPGRADE - 1 }, (_, n) => 80 + n * 50);     // 80, 130, 180, ...
     let levelTreadmill = 1, levelBasis = 1, bonus = 0; // bonus = tambahan kecepatan
     const kapasitas = i => (i === 0 ? 3 + levelBasis : 6); // basismu: 4 sampai 20
-    const batasBonus = () => 1 + levelTreadmill * 0.5;      // kecepatan maks. 8,5 sampai 16,5
 
     // Treadmill di samping basismu.
     const TM = { x: 7, z: 13 };
@@ -389,7 +412,7 @@ function main3D(T, id) {
     const tombolTreadmill = tombol(() => beli(HARGA_TREADMILL[levelTreadmill - 1], () => {
       levelTreadmill++;
       for (const m of tiang) m.material.color.set(['#f97316', '#eab308', '#22c55e', '#a855f7'][levelTreadmill % 4]);
-      kabar(`🏃 Treadmill level ${levelTreadmill}: lebih cepat berlatih, batas kecepatan naik`);
+      kabar(`🏃 Treadmill level ${levelTreadmill}: latihan jadi lebih cepat`);
     }));
     const tombolBasis = tombol(() => beli(HARGA_BASIS[levelBasis - 1], () => {
       levelBasis++;
@@ -427,6 +450,7 @@ function main3D(T, id) {
     kabar(`Telur di basis biru akan menetas. Jual di toko sebelah kiri. Target ${TARGET} koin!`);
 
     return (dt, ax, az, lompat) => {
+      if (!mulai) return '🥚 Pilih Online atau Offline';
       for (const b of basis) { b.kunci -= dt; b.jeda -= dt; b.kubah.visible = b.kunci > 0; }
       while (isiUlang[0]?.kapan <= waktu) telurBaru(isiUlang.shift().slot);
       // Telur yang lama tidak dibeli diganti telur baru.
@@ -457,10 +481,14 @@ function main3D(T, id) {
       }
       const diTreadmill = saya.y === 0 && Math.abs(saya.x - TM.x) < 1.3 && Math.abs(saya.z - TM.z) < 2.2;
       if (diTreadmill) {
-        bonus = Math.min(batasBonus(), bonus + dt * 0.2 * levelTreadmill);
+        bonus += dt * 0.2 * levelTreadmill; // tanpa batas kecepatan
         garis.forEach(m => { m.position.z += dt * 4; if (m.position.z > TM.z + 2) m.position.z -= 4; });
       }
-      gerak(saya, ax, az, (7 + bonus) * (saya.bawa ? 0.7 : 1), dt, rata, lompat);
+      gerak(saya, ax, az, laju(), dt, () => true, lompat);
+      // Pagar: secepat apa pun, tidak bisa jatuh keluar peta.
+      saya.x = Math.max(-19.5, Math.min(19.5, saya.x));
+      saya.z = Math.max(-19.5, Math.min(19.5, saya.z));
+      saya.g.position.set(saya.x, saya.y, saya.z);
       if (saya.bawa && jarak(saya, JUAL) < 1.8) jual(saya.bawa);
       for (const o of [saya, ...bot]) {
         if (o.bawa) {
@@ -518,8 +546,8 @@ function main3D(T, id) {
         t.m.position.set(t.x, t.pembawa ? t.pembawa.y + (t.hewan ? 2 : 2.5) : t.hewan ? 0 : 0.65, t.z);
       }
       if (koin >= TARGET) selesai = `🏆 Kamu menang! ${TARGET} koin terkumpul`;
-      const latihan = !diTreadmill ? '' : bonus < batasBonus() ? ' 🏃 latihan...' : ' ✅ batas, upgrade treadmill';
-      const kecepatan = (7 + bonus) * (saya.bawa ? 0.7 : 1);
+      const latihan = diTreadmill ? ' 🏃 latihan...' : '';
+      const kecepatan = laju();
       const penghasilan = 1 + milik(0).reduce((s, t) => s + (t.hewan ? JENIS[t.jenis][3] : 0), 0);
       return `🥚 🪙 ${Math.floor(koin)}/${TARGET} · Isi ${milik(0).length}/${kapasitas(0)}\n⚡ Kecepatan ${kecepatan.toFixed(1)}${latihan}\n💰 Penghasilan +${penghasilan} koin/detik`;
     };
