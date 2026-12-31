@@ -290,7 +290,7 @@ function main3D(T, id) {
       const besar = 1 + Math.max(0, jenis - 2) * 0.08;
       m.scale.set(besar, 1.35 * besar, besar);
       const t = { m, jenis, rumah: -1, tempat, pembawa: null, x: (tempat - 1.5) * 2.4, z: 0, sisa: JENIS[jenis][4], hewan: false,
-        umur: jenis >= 3 ? 40 : 20 }; // telur di meja diganti setelah sekian detik
+        umur: 0 }; // umur = sudah berapa detik menunggu di meja
       t.label = papan(`${nama} ${harga}`, 192);
       t.label.position.set(t.x, 2 + (tempat % 2) * 0.6, t.z);
       dunia.add(t.label);
@@ -453,14 +453,8 @@ function main3D(T, id) {
       if (!mulai) return '🥚 Pilih Online atau Offline';
       for (const b of basis) { b.kunci -= dt; b.jeda -= dt; b.kubah.visible = b.kunci > 0; }
       while (isiUlang[0]?.kapan <= waktu) telurBaru(isiUlang.shift().slot);
-      // Telur yang lama tidak dibeli diganti telur baru.
-      for (const t of [...telur]) {
-        if (t.rumah >= 0 || t.pembawa || (t.umur -= dt) > 0) continue;
-        buangPapan(t);
-        buangBentuk(t);
-        telur.splice(telur.indexOf(t), 1);
-        telurBaru(t.tempat);
-      }
+      // Telur di meja tidak pernah berganti sendiri, hanya dihitung lama menunggunya.
+      for (const t of telur) if (t.rumah < 0 && !t.pembawa) t.umur += dt;
       koin += dt * (1 + milik(0).reduce((s, t) => s + (t.hewan ? JENIS[t.jenis][3] : 0), 0));
       // Telur yang sudah ada di basis mengeram, lalu menetas.
       for (const t of telur) {
@@ -519,8 +513,8 @@ function main3D(T, id) {
         if (!o.bawa && o.tunggu <= 0 && (!o.tuju || o.tuju.pembawa)) {
           // Pilih sasaran: kadang mencuri, biasanya dari toko.
           const curian = telur.filter(t => !t.pembawa && t.rumah >= 0 && t.rumah !== o.rumah && !(basis[t.rumah].kunci > 0) && (t.rumah !== 0 || waktu > 30));
-          // Telur langka baru boleh diambil bot setelah 25 detik, jadi kamu punya kesempatan dulu.
-          const toko = telur.filter(t => !t.pembawa && t.rumah < 0 && (t.jenis < 3 || t.umur < 15));
+          // Telur langka baru boleh diambil bot setelah 2 menit, jadi kamu punya kesempatan dulu.
+          const toko = telur.filter(t => !t.pembawa && t.rumah < 0 && (t.jenis < 3 || t.umur > 120));
           const daftar = curian.length && Math.random() < 0.25 ? curian : toko;
           o.tuju = milik(o.rumah).length < 6 ? daftar[Math.floor(Math.random() * daftar.length)] : null;
         }
