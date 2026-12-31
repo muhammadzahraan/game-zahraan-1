@@ -1,0 +1,451 @@
+'use strict';
+// Menu Dunia Balok + 3 game: Curi Telur, Lantai Hilang, Hujan Meteor. Dimuat setelah dunia.js.
+
+document.head.append(el('style', {}, `
+.hub { position: fixed; inset: 0; z-index: 90; overflow-y: auto; background: #111827; color: #fff; text-align: left; }
+.hub-atas { position: sticky; top: 0; display: flex; align-items: center; gap: .7rem; padding: .6rem; background: #1f2937; }
+.hub-atas button { margin: 0; }
+.hub-atas b { flex: 1; font-size: 1.2rem; }
+.hub h3 { margin: .8rem; }
+.hub-kisi { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: .8rem; padding: 0 .8rem 2rem; max-width: 900px; margin: 0 auto; }
+.hub .kartu { margin: 0; padding: 0; overflow: hidden; border-radius: .9rem; background: #374151; color: #fff; text-align: left; }
+.kartu .gambar { display: flex; align-items: center; justify-content: center; aspect-ratio: 1; font-size: 4rem; }
+.kartu strong, .kartu small { display: block; padding: .2rem .6rem; }
+.kartu small { opacity: .75; padding-bottom: .6rem; }
+.hub-samping { position: fixed; inset: 0; background: #000a; }
+.hub-samping[hidden] { display: none; }
+.hub-samping div { width: min(80%, 300px); height: 100%; background: #1f2937; padding: 1rem; display: flex; flex-direction: column; gap: .6rem; }
+.dunia .kunci { right: 1rem; bottom: 8rem; }
+`));
+
+const DAFTAR_GAME = [
+  ['telur', '🥚', 'Curi Telur', 'Beli, simpan, dan curi telur', '#f59e0b,#b45309'],
+  ['lantai', '🧊', 'Lantai Hilang', 'Jangan sampai jatuh', '#38bdf8,#1d4ed8'],
+  ['meteor', '☄️', 'Hujan Meteor', 'Bertahan 60 detik', '#f87171,#7f1d1d'],
+  ['kota', '🏙️', 'Kota Balok', 'Bareng teman + chat', '#4ade80,#15803d'],
+  ['rintangan', '🏁', 'Rintangan Lava', '10 level lompatan', '#c084fc,#6b21a8'],
+];
+
+let dariHub = false, layarHub = null;
+
+const profilDunia = () => {
+  const p = { nama: '', kelamin: 'L', baju: 0, kode: 'utama' };
+  try { Object.assign(p, JSON.parse(localStorage.getItem('profil-dunia'))); } catch {}
+  p.nama ||= pemain || 'Kamu';
+  return p;
+};
+
+function tutupHub() {
+  layarHub?.remove();
+  layarHub = null;
+}
+
+function bukaHub() {
+  bukaLaci(false);
+  tutupHub();
+  dariHub = false;
+  const sapa = el('b', {}, '🧱 Dunia Balok');
+  const nama = el('span', {}, '👤 ' + profilDunia().nama);
+  const samping = el('div', { className: 'hub-samping', hidden: true, onclick: e => { if (e.target === samping) samping.hidden = true; } },
+    el('div', {}, el('h2', {}, 'Menu'),
+      el('button', { onclick: () => {
+        const p = profilDunia();
+        const baru = prompt('Nama baru (maks. 16 huruf):', p.nama)?.trim().slice(0, 16);
+        if (!baru) return;
+        p.nama = baru;
+        try { localStorage.setItem('profil-dunia', JSON.stringify(p)); } catch {}
+        nama.textContent = '👤 ' + baru;
+        samping.hidden = true;
+      } }, '✏️ Ganti nama'),
+      el('button', { onclick: () => { tutupHub(); menu(); } }, '🚪 Keluar dari Dunia Balok')));
+  layarHub = el('div', { className: 'hub' },
+    el('div', { className: 'hub-atas' }, el('button', { ariaLabel: 'Menu', onclick: () => { samping.hidden = false; } }, '☰'), sapa, nama),
+    el('h3', {}, '🔥 Pilih game'),
+    el('div', { className: 'hub-kisi' }, ...DAFTAR_GAME.map(([id, ikon, judul, isi, warna]) =>
+      el('button', { className: 'kartu', onclick: () => pilihGame(id) },
+        el('span', { className: 'gambar', style: `background:linear-gradient(150deg,${warna})` }, ikon), el('strong', {}, judul), el('small', {}, isi)))),
+    samping);
+  document.body.append(layarHub);
+}
+
+async function pilihGame(id) {
+  if (id === 'kota' || id === 'rintangan') {
+    // Kota dan rintangan memakai dunia.js.
+    tutupHub();
+    buka('dunia');
+    dariHub = true;
+    if (id === 'rintangan') {
+      window.ujiDunia = null;
+      layar.querySelector('.tombol-dunia').click();
+      let coba = 0;
+      const tunggu = setInterval(() => {
+        if (window.ujiDunia) window.ujiDunia.muat('rintangan');
+        if (window.ujiDunia || ++coba > 100) clearInterval(tunggu);
+      }, 200);
+    }
+    return;
+  }
+  try { main3D(await import(URL_THREE), id); }
+  catch (e) { console.error(e); alert('Gagal memuat 3D. Cek koneksi internet.'); }
+}
+
+// Mesin bersama untuk 3 game baru.
+function main3D(T, id) {
+  if (document.querySelector('.dunia')) return;
+  const mesin = new T.WebGLRenderer({ antialias: true });
+  mesin.setPixelRatio(Math.min(devicePixelRatio, 2));
+  const kanvas = mesin.domElement;
+  kanvas.className = 'arena';
+  const info = el('div', { className: 'dunia-info' }), ucapan = el('div', { className: 'dunia-ucapan' });
+  const akar = el('div', { className: 'dunia' }, kanvas, info, ucapan);
+  document.body.append(akar);
+
+  const dunia = new T.Scene();
+  dunia.background = new T.Color('#7dd3fc');
+  dunia.add(new T.HemisphereLight('#ffffff', '#64748b', 2.2));
+  const kamera = new T.PerspectiveCamera(65, 1, 0.1, 200);
+  const benda = (bentuk, warna, x, y, z, induk = dunia) => {
+    const m = new T.Mesh(bentuk, new T.MeshLambertMaterial({ color: warna }));
+    m.position.set(x, y, z);
+    induk.add(m);
+    return m;
+  };
+  const kubus = (l, t, p, warna, x, y, z, induk) => benda(new T.BoxGeometry(l, t, p), warna, x, y, z, induk);
+  const profil = profilDunia();
+
+  function orang(baju, kelamin, x, z) {
+    const g = new T.Group();
+    dunia.add(g);
+    kubus(0.7, 0.7, 0.4, baju, 0, 0.95, 0, g);
+    kubus(0.55, 0.5, 0.5, '#fcd9a8', 0, 1.55, 0, g);
+    if (kelamin === 'P') kubus(0.66, 0.8, 0.2, '#78350f', 0, 1.5, 0.28, g);
+    else kubus(0.6, 0.15, 0.6, '#1f2937', 0, 1.85, 0, g);
+    for (const s of [-0.12, 0.12]) kubus(0.08, 0.08, 0.02, '#111827', s, 1.6, -0.26, g);
+    for (const s of [-0.18, 0.18]) kubus(0.3, 0.6, 0.35, '#1e3a8a', s, 0.3, 0, g);
+    for (const s of [-0.47, 0.47]) kubus(0.2, 0.65, 0.3, '#fcd9a8', s, 0.95, 0, g);
+    return { g, x, y: 0, z, vy: 0 };
+  }
+  // Gerakkan orang ke arah (ax, az). lantaiDi(x, z) = true kalau ada pijakan.
+  function gerak(o, ax, az, laju, dt, lantaiDi, lompat) {
+    const p = Math.hypot(ax, az);
+    if (p > 0.05) {
+      o.x += ax / p * laju * dt;
+      o.z += az / p * laju * dt;
+      o.g.rotation.y = Math.atan2(-ax, -az);
+    }
+    const diTanah = o.y === 0 && lantaiDi(o.x, o.z);
+    if (lompat && diTanah) o.vy = 10;
+    o.vy -= 30 * dt;
+    const lama = o.y;
+    o.y += o.vy * dt;
+    if (o.y <= 0 && lama >= 0 && lantaiDi(o.x, o.z)) { o.y = 0; o.vy = 0; }
+    o.g.position.set(o.x, o.y, o.z);
+  }
+  const jarak = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+
+  const saya = orang(BAJU[profil.baju % BAJU.length], profil.kelamin, 0, 8);
+  let selesai = '', tombolKhusus = null, pesanSampai = 0, waktu = 0;
+  const kabar = teks => { ucapan.textContent = teks; pesanSampai = waktu + 2.5; };
+
+  // ===== Aturan tiap game: mengembalikan fungsi update(dt, ax, az, lompat) =====
+  const GAME3 = { telur: curiTelur, lantai: lantaiHilang, meteor: hujanMeteor };
+
+  function curiTelur() {
+    const rata = (x, z) => Math.abs(x) < 20 && Math.abs(z) < 20;
+    kubus(40, 1, 40, '#4ade80', 0, -0.5, 0);
+    const JENIS = [['Biasa', '#f8fafc', 10, 1], ['Emas', '#facc15', 60, 5], ['Pelangi', '#e879f9', 250, 20]];
+    const basis = [[0, 13, '#3b82f6'], [-13, 0, '#ef4444'], [13, 0, '#a855f7'], [0, -13, '#f97316']].map(([x, z, warna]) => {
+      kubus(8, 0.05, 6, warna, x, 0.03, z);
+      const kubah = kubus(8.4, 2.5, 6.4, '#38bdf8', x, 1.25, z);
+      kubah.material.transparent = true; kubah.material.opacity = 0.35; kubah.visible = false;
+      return { x, z, warna, kubah, kunci: 0, jeda: 0 };
+    });
+    kubus(9, 0.05, 3, '#64748b', 0, 0.04, 0); // meja toko telur
+    const telur = [], isiUlang = [];
+    const telurBaru = tempat => {
+      const acakNya = Math.random(), jenis = acakNya < 0.7 ? 0 : acakNya < 0.93 ? 1 : 2;
+      const m = benda(new T.SphereGeometry(0.45, 12, 10), JENIS[jenis][1], 0, 0, 0);
+      m.scale.y = 1.35;
+      telur.push({ m, jenis, rumah: -1, tempat, pembawa: null, x: (tempat - 1.5) * 2.4, z: 0 });
+    };
+    for (let i = 0; i < 4; i++) telurBaru(i);
+    const bot = basis.slice(1).map((b, i) => ({ ...orang(b.warna, i % 2 ? 'P' : 'L', b.x, b.z), rumah: i + 1, tuju: null, tunggu: 2 + i * 3 }));
+    saya.rumah = 0; saya.z = 10;
+    let koin = 20;
+    const milik = i => telur.filter(t => t.rumah === i && !t.pembawa);
+    // Taruh telur di basis i pada tempat yang masih kosong.
+    function taruh(t, i) {
+      const dipakai = new Set(milik(i).filter(u => u !== t).map(u => u.tempat));
+      t.rumah = i; t.pembawa = null;
+      t.tempat = [0, 1, 2, 3, 4, 5].find(n => !dipakai.has(n)) ?? 0;
+      t.x = basis[i].x + (t.tempat % 3 - 1) * 2;
+      t.z = basis[i].z + (t.tempat < 3 ? -1.2 : 1.2);
+    }
+    function ambil(o, t) {
+      if (t.rumah < 0) { // beli dari toko
+        if (o === saya) {
+          const harga = JENIS[t.jenis][2];
+          if (koin < harga) return kabar(`Telur ${JENIS[t.jenis][0]} harganya ${harga} koin`);
+          koin -= harga;
+        }
+        const slot = t.tempat;
+        isiUlang.push({ slot, kapan: waktu + 3 });
+      }
+      t.asal = t.rumah;
+      t.pembawa = o; o.bawa = t;
+    }
+    function kembalikan(o) {
+      const t = o.bawa;
+      o.bawa = null;
+      taruh(t, t.asal);
+    }
+    tombolKhusus = el('button', { className: 'kunci', onclick: () => {
+      const b = basis[0];
+      if (b.jeda > 0) return kabar(`Tunggu ${Math.ceil(b.jeda)} detik lagi`);
+      b.kunci = 10; b.jeda = 30;
+      kabar('🔒 Basismu terkunci 10 detik');
+    } }, '🔒 Kunci');
+    kabar('Ambil telur di tengah, bawa ke basis biru. Kumpulkan 1000 koin!');
+
+    return (dt, ax, az, lompat) => {
+      for (const b of basis) { b.kunci -= dt; b.jeda -= dt; b.kubah.visible = b.kunci > 0; }
+      while (isiUlang[0]?.kapan <= waktu) telurBaru(isiUlang.shift().slot);
+      koin += dt * (1 + milik(0).reduce((s, t) => s + JENIS[t.jenis][3], 0));
+      gerak(saya, ax, az, saya.bawa ? 5 : 7, dt, rata, lompat);
+      for (const o of [saya, ...bot]) {
+        if (o.bawa) {
+          if (jarak(o, basis[o.rumah]) < 3) {
+            const t = o.bawa;
+            o.bawa = null;
+            if (milik(o.rumah).length >= 6) { taruh(t, t.asal >= 0 ? t.asal : o.rumah); continue; }
+            taruh(t, o.rumah);
+            if (o === saya) kabar(`✅ Telur ${JENIS[t.jenis][0]} masuk basismu`);
+          }
+          continue;
+        }
+        if (o !== saya) continue;
+        const t = telur.find(t => !t.pembawa && t.rumah !== 0 && jarak(saya, t) < 1 && !(t.rumah > 0 && basis[t.rumah].kunci > 0));
+        if (t && milik(0).length < 6) ambil(saya, t);
+      }
+      for (const o of bot) {
+        o.tunggu -= dt;
+        if (!o.bawa && o.tunggu <= 0 && (!o.tuju || o.tuju.pembawa)) {
+          // Pilih sasaran: kadang mencuri, biasanya dari toko.
+          const curian = telur.filter(t => !t.pembawa && t.rumah >= 0 && t.rumah !== o.rumah && !(basis[t.rumah].kunci > 0) && (t.rumah !== 0 || waktu > 30));
+          const toko = telur.filter(t => !t.pembawa && t.rumah < 0);
+          const daftar = curian.length && Math.random() < 0.25 ? curian : toko;
+          o.tuju = milik(o.rumah).length < 6 ? daftar[Math.floor(Math.random() * daftar.length)] : null;
+        }
+        const ke = o.bawa ? basis[o.rumah] : o.tuju || basis[o.rumah];
+        const jauhKe = jarak(o, ke);
+        gerak(o, jauhKe > 0.3 ? ke.x - o.x : 0, jauhKe > 0.3 ? ke.z - o.z : 0, o.bawa ? 3 : 4, dt, rata);
+        if (!o.bawa && o.tuju && !o.tuju.pembawa && jarak(o, o.tuju) < 1) {
+          if (!(o.tuju.rumah >= 0 && basis[o.tuju.rumah].kunci > 0)) {
+            if (o.tuju.rumah === 0) kabar('🚨 Telurmu dicuri! Kejar dan sentuh pencurinya');
+            ambil(o, o.tuju);
+          }
+          o.tuju = null;
+          o.tunggu = 6 + Math.random() * 6;
+        }
+        // Sentuhan mengembalikan telur curian.
+        if (jarak(o, saya) < 1.1) {
+          if (o.bawa?.asal === 0) { kembalikan(o); o.tunggu = 6; kabar('👊 Telurmu kembali!'); }
+          else if (saya.bawa?.asal === o.rumah) { kembalikan(saya); kabar('😵 Ketahuan! Telurnya kembali'); }
+        }
+      }
+      for (const t of telur) {
+        if (t.pembawa) { t.x = t.pembawa.x; t.z = t.pembawa.z; }
+        t.m.position.set(t.x, t.pembawa ? t.pembawa.y + 2.5 : 0.65, t.z);
+      }
+      if (koin >= 1000) selesai = '🏆 Kamu menang! 1000 koin terkumpul';
+      return `🥚 Curi Telur · 🪙 ${Math.floor(koin)}/1000 · Telurmu ${milik(0).length}/6`;
+    };
+  }
+
+  function lantaiHilang() {
+    const petak = [];
+    for (let i = 0; i < 81; i++) {
+      const x = (i % 9 - 4) * 2, z = (Math.floor(i / 9) - 4) * 2;
+      petak.push({ x, z, sisa: 0, m: kubus(1.9, 0.5, 1.9, (i % 2 ? '#38bdf8' : '#f0f9ff'), x, -0.25, z) });
+    }
+    const petakDi = (x, z) => petak.find(p => p.m.visible && Math.abs(x - p.x) <= 1 && Math.abs(z - p.z) <= 1);
+    const ada = (x, z) => !!petakDi(x, z);
+    const bot = ['#ef4444', '#a855f7', '#f97316', '#111827'].map((w, i) => ({ ...orang(w, i % 2 ? 'P' : 'L', i < 2 ? -6 : 6, i % 2 ? -6 : 6), tuju: null }));
+    saya.z = 0;
+    let acakLagi = 3;
+    kabar('Petak yang diinjak akan hilang. Jadilah yang terakhir!');
+    return (dt, ax, az, lompat) => {
+      const siap = waktu > 3;
+      gerak(saya, siap ? ax : 0, siap ? az : 0, 6, dt, ada, siap && lompat);
+      for (const o of bot) {
+        if (o.y < -10) continue;
+        if (!o.tuju || !o.tuju.m.visible || o.tuju.sisa || jarak(o, o.tuju) < 0.5) {
+          const dekat = petak.filter(p => p.m.visible && !p.sisa && jarak(o, p) < 4.5);
+          o.tuju = dekat[Math.floor(Math.random() * dekat.length)] || null;
+        }
+        const t = o.tuju;
+        gerak(o, siap && t ? t.x - o.x : 0, siap && t ? t.z - o.z : 0, 4.5, dt, ada, siap && !!t && !ada(o.x + Math.sign(t.x - o.x), o.z + Math.sign(t.z - o.z)));
+      }
+      if (siap) {
+        for (const o of [saya, ...bot]) {
+          const p = o.y === 0 && petakDi(o.x, o.z);
+          if (p && !p.sisa) p.sisa = 0.6;
+        }
+        acakLagi -= dt;
+        if (acakLagi <= 0) {
+          const utuh = petak.filter(p => p.m.visible && !p.sisa);
+          if (utuh.length) utuh[Math.floor(Math.random() * utuh.length)].sisa = 0.8;
+          acakLagi = 0.4;
+        }
+      }
+      for (const p of petak) {
+        if (!p.sisa || !p.m.visible) continue;
+        p.m.material.color.set('#ef4444');
+        p.sisa -= dt;
+        if (p.sisa <= 0) p.m.visible = false;
+      }
+      const hidup = bot.filter(o => o.y > -5).length;
+      if (saya.y < -10) selesai = '💥 Kamu jatuh!';
+      else if (!hidup) selesai = '🏆 Kamu menang!';
+      return siap ? `🧊 Lantai Hilang · Lawan tersisa ${hidup}` : `Siap-siap... ${Math.ceil(3 - waktu)}`;
+    };
+  }
+
+  function hujanMeteor() {
+    const rata = (x, z) => Math.abs(x) < 11 && Math.abs(z) < 11;
+    kubus(22, 1, 22, '#a8a29e', 0, -0.5, 0);
+    saya.z = 0;
+    const jatuhan = [];
+    let nyawa = 3, kebal = 0, lagi = 1;
+    kabar('Hindari lingkaran merah selama 60 detik!');
+    return (dt, ax, az, lompat) => {
+      gerak(saya, ax, az, 7, dt, rata, lompat);
+      lagi -= dt; kebal -= dt;
+      if (lagi <= 0) {
+        // Sebagian meteor mengincar tempatmu berdiri.
+        const incar = Math.random() < 0.3;
+        const x = incar ? saya.x : Math.random() * 20 - 10, z = incar ? saya.z : Math.random() * 20 - 10;
+        const tanda = benda(new T.CylinderGeometry(1.6, 1.6, 0.05, 24), '#ef4444', x, 0.04, z);
+        jatuhan.push({ x, z, tanda, batu: benda(new T.DodecahedronGeometry(1), '#7c2d12', x, 22, z) });
+        lagi = Math.max(0.25, 0.9 - waktu * 0.011);
+      }
+      for (let i = jatuhan.length - 1; i >= 0; i--) {
+        const j = jatuhan[i];
+        j.batu.position.y -= 17 * dt;
+        j.batu.rotation.x += dt * 4;
+        if (j.batu.position.y > 0.8) continue;
+        if (jarak(saya, j) < 1.8 && saya.y < 1.5 && kebal <= 0) { nyawa--; kebal = 1.2; kabar('💥 Kena!'); }
+        for (const m of [j.batu, j.tanda]) { dunia.remove(m); m.geometry.dispose(); m.material.dispose(); }
+        jatuhan.splice(i, 1);
+      }
+      if (saya.y < -10) nyawa = 0;
+      if (nyawa <= 0) selesai = `💥 Kalah! Bertahan ${Math.floor(waktu)} detik`;
+      else if (waktu >= 60) selesai = '🏆 Kamu menang! Bertahan 60 detik';
+      return `☄️ Hujan Meteor · ${'❤️'.repeat(Math.max(0, nyawa))} · ⏱️ ${Math.max(0, Math.ceil(60 - waktu))}`;
+    };
+  }
+
+  const update = GAME3[id]();
+
+  // ===== Menu di dalam game dan kendali =====
+  const panel = el('div', { className: 'dunia-panel', hidden: true });
+  const tekan = new Set();
+  function keluar(ulang) {
+    if (!hidupTerus) return;
+    hidupTerus = false;
+    removeEventListener('keydown', turun);
+    removeEventListener('keyup', naik);
+    removeEventListener('blur', lepas);
+    dunia.traverse(m => { m.geometry?.dispose(); m.material?.dispose(); });
+    mesin.dispose();
+    mesin.forceContextLoss();
+    akar.remove();
+    if (ulang) main3D(T, id);
+  }
+  function bukaPanel(judul) {
+    tekan.clear();
+    panel.hidden = !judul;
+    if (!judul) return;
+    panel.replaceChildren(el('h2', {}, judul),
+      ...(selesai ? [] : [el('button', { onclick: () => bukaPanel('') }, '▶️ Lanjutkan')]),
+      el('button', { onclick: () => keluar(true) }, '🔁 Main lagi'),
+      el('button', { className: 'keluar', onclick: () => keluar() }, '🚪 Kembali ke menu Dunia Balok'));
+  }
+  const KUNCI = { KeyW: 'maju', ArrowUp: 'maju', KeyS: 'mundur', ArrowDown: 'mundur', KeyA: 'kiri', ArrowLeft: 'kiri', KeyD: 'kanan', ArrowRight: 'kanan', Space: 'lompat' };
+  const turun = e => {
+    if (e.code === 'Escape' && !selesai) return bukaPanel(panel.hidden ? '⏸️ Jeda' : '');
+    if (KUNCI[e.code]) { e.preventDefault(); tekan.add(KUNCI[e.code]); }
+  };
+  const naik = e => tekan.delete(KUNCI[e.code]);
+  const lepas = () => tekan.clear();
+  addEventListener('keydown', turun);
+  addEventListener('keyup', naik);
+  addEventListener('blur', lepas);
+  const tahan = (nama, teks, kelas, gaya = '') => {
+    const t = el('button', { className: kelas, ariaLabel: nama, style: gaya }, teks);
+    t.onpointerdown = e => { e.preventDefault(); t.setPointerCapture(e.pointerId); tekan.add(nama); };
+    t.onpointerup = t.onpointercancel = () => tekan.delete(nama);
+    t.oncontextmenu = e => e.preventDefault();
+    return t;
+  };
+  akar.append(tahan('maju', '⬆️', 'arahan', 'left:4.6rem;bottom:8.4rem'), tahan('kiri', '⬅️', 'arahan', 'left:.8rem;bottom:4.6rem'),
+    tahan('kanan', '➡️', 'arahan', 'left:8.4rem;bottom:4.6rem'), tahan('mundur', '⬇️', 'arahan', 'left:4.6rem;bottom:.8rem'),
+    tahan('lompat', 'Lompat', 'lompat'), ...(tombolKhusus ? [tombolKhusus] : []), panel,
+    el('button', { className: 'dunia-menu', ariaLabel: 'Menu game', onclick: () => { if (!selesai) bukaPanel(panel.hidden ? '⏸️ Jeda' : ''); } }, '☰'));
+
+  let sudut = 0, seret = null;
+  kanvas.onpointerdown = e => { seret = { id: e.pointerId, x: e.clientX }; kanvas.setPointerCapture(e.pointerId); };
+  kanvas.onpointermove = e => { if (seret?.id === e.pointerId) { sudut -= (e.clientX - seret.x) * 0.008; seret.x = e.clientX; } };
+  kanvas.onpointerup = kanvas.onpointercancel = () => { seret = null; };
+
+  let terakhir = performance.now(), hidupTerus = true, teksInfo = '';
+  // Satu langkah permainan.
+  function langkah(dt, ax, az, lompat) {
+    if (selesai) return;
+    waktu += dt;
+    teksInfo = update(dt, ax, az, lompat);
+    if (waktu > pesanSampai) ucapan.textContent = '';
+    if (selesai) bukaPanel(selesai);
+  }
+  function putar(kini) {
+    if (!hidupTerus) return;
+    let sisa = Math.min(0.1, (kini - terakhir) / 1000);
+    terakhir = kini;
+    const depan = tekan.has('maju') - tekan.has('mundur'), samping = tekan.has('kanan') - tekan.has('kiri');
+    const ax = -Math.sin(sudut) * depan + Math.cos(sudut) * samping;
+    const az = -Math.cos(sudut) * depan - Math.sin(sudut) * samping;
+    if (!panel.hidden) sisa = 0;
+    for (; sisa > 0; sisa -= 1 / 60) langkah(Math.min(sisa, 1 / 60), ax, az, tekan.has('lompat'));
+    const l = akar.clientWidth, t = akar.clientHeight;
+    mesin.setSize(l, t, false);
+    kamera.aspect = l / t;
+    kamera.updateProjectionMatrix();
+    const tinggi = Math.max(saya.y, -2);
+    kamera.position.set(saya.x + Math.sin(sudut) * 10, tinggi + 9, saya.z + Math.cos(sudut) * 10);
+    kamera.lookAt(saya.x, tinggi + 0.5, saya.z);
+    info.textContent = teksInfo;
+    mesin.render(dunia, kamera);
+    requestAnimationFrame(putar);
+  }
+  window.ujiHub = { langkah, saya, hasil: () => selesai, info: () => teksInfo }; // untuk pengujian
+  requestAnimationFrame(putar);
+}
+
+// Arahkan tombol "Dunia Balok" yang sudah ada ke menu baru ini.
+const menuSebelumHub = menu;
+menu = () => {
+  menuSebelumHub();
+  const besar = layar.querySelector('button.tombol-dunia');
+  if (besar) besar.onclick = bukaHub;
+  // Kalau baru keluar dari Kota/Rintangan, kembali ke menu Dunia Balok.
+  if (dariHub && token) bukaHub();
+  dariHub = false;
+  if (!token) tutupHub();
+};
+kembali.onclick = menu;
+const pilihanSebelumHub = layarPilihan;
+layarPilihan = () => {
+  pilihanSebelumHub();
+  for (const b of laci.querySelectorAll('button')) if (b.textContent.includes('Dunia Balok')) b.onclick = bukaHub;
+};
+menu();
