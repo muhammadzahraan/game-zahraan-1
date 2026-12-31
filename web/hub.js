@@ -339,11 +339,12 @@ function main3D(T, id) {
     const milik = i => telur.filter(t => t.rumah === i && !t.pembawa);
 
     // Upgrade: ubah angka di sini kalau mau lebih mudah atau lebih susah.
-    const LEVEL_UPGRADE = 50, TARGET = 100000;
+    const LEVEL_UPGRADE = 50, TARGET = 10000000; // 10 juta
     const HARGA_TREADMILL = Array.from({ length: LEVEL_UPGRADE - 1 }, (_, n) => 50 + n * 30); // 50, 80, 110, ...
     const HARGA_BASIS = Array.from({ length: LEVEL_UPGRADE - 1 }, (_, n) => 80 + n * 50);     // 80, 130, 180, ...
     let levelTreadmill = 1, levelBasis = 1, bonus = 0; // bonus = tambahan kecepatan
-    const kapasitas = i => (i === 0 ? 3 + levelBasis : 6); // basismu: 4 sampai 53
+    // basismu: 4 sampai 53, basis bot: 6 sampai 54
+    const kapasitas = i => (i === 0 ? 3 + levelBasis : Math.min(54, 5 + bot[i - 1].levelBasis));
     let latih = 0; // penghitung waktu di treadmill
 
     // Treadmill di samping basismu.
@@ -448,7 +449,39 @@ function main3D(T, id) {
     tulisTombol();
     tombolKhusus = el('div', { style: 'position:absolute;right:.8rem;bottom:8rem;display:flex;flex-direction:column;align-items:flex-end' },
       tombolTreadmill, tombolBasis, tombolAngkat, tombolKunci);
-    kabar(`Telur di basis biru akan menetas. Jual di toko sebelah kiri. Target ${TARGET} koin!`);
+    kabar(`Telur di basis biru akan menetas. Jual di toko sebelah kiri. Target ${TARGET.toLocaleString('id-ID')} koin!`);
+
+    // ===== Upgrade milik bot =====
+    const angka = n => Math.floor(n).toLocaleString('id-ID');
+    function papanBot(o) {
+      if (o.label) { dunia.remove(o.label); o.label.material.map.dispose(); o.label.material.dispose(); }
+      o.label = papan(`🏃${o.levelTreadmill} 🏠${o.levelBasis}`, 192);
+      dunia.add(o.label);
+    }
+    for (const o of bot) {
+      Object.assign(o, { koin: 0, levelTreadmill: 1, levelBasis: 1 });
+      o.menara = kubus(0.5, 1, 0.5, '#fde047', basis[o.rumah].x - 4.2, 0.5, basis[o.rumah].z - 3);
+      papanBot(o);
+    }
+    function urusBot(o, dt) {
+      // Bot dapat koin dari hewannya, lalu upgrade yang levelnya paling rendah.
+      o.koin += dt * (2 + milik(o.rumah).reduce((s, t) => s + (t.hewan ? JENIS[t.jenis][3] : 0), 0));
+      const lari = o.levelTreadmill <= o.levelBasis;
+      const level = lari ? o.levelTreadmill : o.levelBasis;
+      const harga = (lari ? HARGA_TREADMILL : HARGA_BASIS)[level - 1];
+      if (level < LEVEL_UPGRADE && o.koin >= harga) {
+        o.koin -= harga;
+        if (lari) o.levelTreadmill++;
+        else {
+          o.levelBasis++;
+          const tinggi = 1 + o.levelBasis * 0.06;
+          o.menara.scale.y = tinggi;
+          o.menara.position.y = tinggi / 2;
+        }
+        papanBot(o);
+      }
+      o.label.position.set(o.x, o.y + 2.6, o.z);
+    }
 
     return (dt, ax, az, lompat) => {
       if (!mulai) return '🥚 Pilih Online atau Offline';
@@ -512,6 +545,7 @@ function main3D(T, id) {
       }
       for (const o of bot) {
         o.tunggu -= dt;
+        urusBot(o, dt);
         if (o.tuju && !telur.includes(o.tuju)) o.tuju = null;
         if (!o.bawa && o.tunggu <= 0 && (!o.tuju || o.tuju.pembawa)) {
           // Pilih sasaran: kadang mencuri, biasanya dari toko.
@@ -519,11 +553,11 @@ function main3D(T, id) {
           // Telur langka baru boleh diambil bot setelah 2 menit, jadi kamu punya kesempatan dulu.
           const toko = telur.filter(t => !t.pembawa && t.rumah < 0 && (t.jenis < 3 || t.umur > 120));
           const daftar = curian.length && Math.random() < 0.25 ? curian : toko;
-          o.tuju = milik(o.rumah).length < 6 ? daftar[Math.floor(Math.random() * daftar.length)] : null;
+          o.tuju = milik(o.rumah).length < kapasitas(o.rumah) ? daftar[Math.floor(Math.random() * daftar.length)] : null;
         }
         const ke = o.bawa ? basis[o.rumah] : o.tuju || basis[o.rumah];
         const jauhKe = jarak(o, ke);
-        gerak(o, jauhKe > 0.3 ? ke.x - o.x : 0, jauhKe > 0.3 ? ke.z - o.z : 0, o.bawa ? 3 : 4, dt, rata);
+        gerak(o, jauhKe > 0.3 ? ke.x - o.x : 0, jauhKe > 0.3 ? ke.z - o.z : 0, (o.bawa ? 3 : 4) + o.levelTreadmill * 0.1, dt, rata);
         if (!o.bawa && o.tuju && !o.tuju.pembawa && jarak(o, o.tuju) < 1) {
           if (!(o.tuju.rumah >= 0 && basis[o.tuju.rumah].kunci > 0)) {
             if (o.tuju.rumah === 0) kabar('🚨 Telurmu dicuri! Kejar dan sentuh pencurinya');
@@ -542,11 +576,11 @@ function main3D(T, id) {
         if (t.pembawa) { t.x = t.pembawa.x; t.z = t.pembawa.z; }
         t.m.position.set(t.x, t.pembawa ? t.pembawa.y + (t.hewan ? 2 : 2.5) : t.hewan ? 0 : 0.65, t.z);
       }
-      if (koin >= TARGET) selesai = `🏆 Kamu menang! ${TARGET} koin terkumpul`;
+      if (koin >= TARGET) selesai = `🏆 Kamu menang! ${angka(TARGET)} koin terkumpul`;
       const latihan = diTreadmill ? ` 🏃 +${levelTreadmill}/detik` : '';
       const kecepatan = laju();
       const penghasilan = 1 + milik(0).reduce((s, t) => s + (t.hewan ? JENIS[t.jenis][3] : 0), 0);
-      return `🥚 🪙 ${Math.floor(koin)}/${TARGET} · Isi ${milik(0).length}/${kapasitas(0)}\n⚡ Kecepatan ${kecepatan}${latihan}\n💰 Penghasilan +${penghasilan} koin/detik`;
+      return `🥚 🪙 ${angka(koin)}/${angka(TARGET)} · Isi ${milik(0).length}/${kapasitas(0)}\n⚡ Kecepatan ${kecepatan}${latihan}\n💰 Penghasilan +${penghasilan} koin/detik`;
     };
   }
 
