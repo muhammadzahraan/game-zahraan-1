@@ -153,8 +153,17 @@ function main3D(T, id) {
   function curiTelur() {
     const rata = (x, z) => Math.abs(x) < 20 && Math.abs(z) < 20;
     kubus(40, 1, 40, '#4ade80', 0, -0.5, 0);
-    // [nama, warna, harga beli, koin per detik, detik menetas, nama hewan]
-    const JENIS = [['Biasa', '#f8fafc', 10, 1, 10, 'Ayam'], ['Emas', '#facc15', 60, 5, 20, 'Bebek Emas'], ['Pelangi', '#e879f9', 250, 20, 30, 'Naga']];
+    // [nama, warna, harga beli, koin per detik, detik menetas, nama hewan, peluang muncul (%)]
+    const JENIS = [
+      ['Biasa', '#f8fafc', 10, 1, 10, 'Ayam', 46],
+      ['Emas', '#facc15', 60, 5, 20, 'Bebek Emas', 22],
+      ['Pelangi', '#e879f9', 250, 20, 30, 'Naga', 14],
+      ['Epik', '#22c55e', 700, 45, 40, 'Merak', 8],
+      ['Legendaris', '#f97316', 2000, 130, 50, 'Phoenix', 5],
+      ['Mitos', '#ef4444', 5000, 300, 60, 'Griffin', 3],
+      ['Rahasia', '#1f2937', 12000, 700, 75, 'Naga Bayangan', 1.5],
+      ['Dewa', '#22d3ee', 30000, 1800, 90, 'Naga Dewa', 0.5],
+    ];
     const UNTUNG_JUAL = 10; // harga jual = harga beli + angka ini
     const hargaJual = t => JENIS[t.jenis][2] + UNTUNG_JUAL;
     const basis = [[0, 13, '#3b82f6'], [-13, 0, '#ef4444'], [13, 0, '#a855f7'], [0, -13, '#f97316']].map(([x, z, warna]) => {
@@ -165,23 +174,109 @@ function main3D(T, id) {
     });
     kubus(9, 0.05, 3, '#64748b', 0, 0.04, 0); // meja toko telur
     const telur = [], isiUlang = [];
-    const telurBaru = tempat => {
-      const acakNya = Math.random(), jenis = acakNya < 0.7 ? 0 : acakNya < 0.93 ? 1 : 2;
-      const m = benda(new T.SphereGeometry(0.45, 12, 10), JENIS[jenis][1], 0, 0, 0);
-      m.scale.y = 1.35;
-      telur.push({ m, jenis, rumah: -1, tempat, pembawa: null, x: (tempat - 1.5) * 2.4, z: 0, sisa: JENIS[jenis][4], hewan: false });
-    };
-
-    // Angka hitung mundur di atas telur.
-    function papan(teks) {
-      const c = el('canvas', { width: 128, height: 64 }), x = c.getContext('2d');
-      x.font = 'bold 44px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-      x.lineWidth = 8; x.strokeStyle = '#000'; x.strokeText(teks, 64, 32);
-      x.fillStyle = '#fff'; x.fillText(teks, 64, 32);
+    // Angka dan tulisan yang melayang di atas telur.
+    function papan(teks, lebar = 128) {
+      const c = el('canvas', { width: lebar, height: 64 }), x = c.getContext('2d');
+      x.font = 'bold 40px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.lineWidth = 8; x.strokeStyle = '#000'; x.strokeText(teks, lebar / 2, 32, lebar - 8);
+      x.fillStyle = '#fff'; x.fillText(teks, lebar / 2, 32, lebar - 8);
       const sp = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c) }));
-      sp.scale.set(1.6, 0.8, 1);
+      sp.scale.set(lebar / 80, 0.8, 1);
       return sp;
     }
+
+    // ===== Chat, pengumuman, dan leaderboard =====
+    const kode = 'telur-' + profil.kode;
+    const riwayat = simpananChat(kode);
+    const pengumuman = [];
+    let pemainLain = [], belumDibaca = 0, galatSambung = '', koin = 20;
+    akar.append(el('style', {}, `
+      .dunia-info { white-space: pre-line; }
+      .papan-skor { position: absolute; left: .5rem; top: 6.6rem; width: 9.5rem; background: #0009; color: #fff; border-radius: .7rem; padding: .4rem .6rem; font-size: .75rem; cursor: pointer; text-align: left; }
+      .papan-skor.kecil div, .papan-skor.kecil small { display: none; }
+      .dunia-chat { top: 7rem; }
+      .papan-skor div { display: flex; justify-content: space-between; gap: .5rem; }
+      .papan-skor span:first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    `));
+    ucapan.style.top = '14rem';
+    const skor = el('div', { className: 'papan-skor', title: 'Ketuk untuk sembunyikan', onclick: () => skor.classList.toggle('kecil') });
+    const isiChat = el('div', { className: 'isi', ariaLive: 'polite' });
+    const ketik = el('input', { className: 'isian', maxLength: 150, ariaLabel: 'Tulis pesan', placeholder: 'Tulis pesan...', autocomplete: 'off' });
+    ketik.onkeydown = ketik.onkeyup = e => e.stopPropagation(); // supaya WASD & spasi bisa diketik
+    const kotakChat = el('div', { className: 'dunia-chat', hidden: true }, isiChat,
+      el('form', { onsubmit: e => {
+        e.preventDefault();
+        const teks = ketik.value.trim();
+        if (!teks) return;
+        ketik.value = '';
+        jaringan.chat(profilDunia().nama, teks);
+      } }, ketik, el('button', { type: 'submit' }, 'Kirim')));
+    const tombolChat = el('button', { className: 'dunia-tombol-chat', ariaLabel: 'Chat', onclick: () => {
+      kotakChat.hidden = !kotakChat.hidden;
+      if (!kotakChat.hidden) { belumDibaca = 0; tombolChat.textContent = '💬'; tampilChat(); }
+    } }, '💬');
+    akar.append(skor, kotakChat, tombolChat);
+    function tampilChat() {
+      const semua = [...riwayat.semua(), ...pengumuman].sort((a, b) => a.waktu - b.waktu).slice(-60);
+      isiChat.replaceChildren(...semua.map(c => el('p', {}, el('b', {}, c.nama + ': '), c.teks)));
+      isiChat.scrollTop = isiChat.scrollHeight;
+    }
+    function pesanBaru() {
+      tampilChat();
+      if (kotakChat.hidden) tombolChat.textContent = '💬' + Math.min(++belumDibaca, 99);
+    }
+    function umumkan(teks) {
+      pengumuman.push({ nama: '📢', teks, waktu: Date.now() });
+      if (pengumuman.length > 30) pengumuman.shift();
+      pesanBaru();
+    }
+    let skorTerakhir = '';
+    function tampilSkor() {
+      const daftar = [{ nama: profilDunia().nama + ' (kamu)', koin: Math.floor(koin) },
+        ...pemainLain.map(p => ({ nama: p.nama, koin: p.level }))].sort((a, b) => b.koin - a.koin).slice(0, 6);
+      const status = galatSambung || jaringan.status();
+      const ciri = JSON.stringify([daftar, status]);
+      if (ciri === skorTerakhir) return;
+      skorTerakhir = ciri;
+      skor.replaceChildren(el('b', {}, '🏆 Leaderboard'),
+        ...daftar.map((p, i) => el('div', {}, el('span', {}, `${i + 1}. ${p.nama}`), el('span', {}, `${p.koin}🪙`))),
+        ...(status ? [el('small', {}, status)] : []));
+    }
+    // Kolom "level" dipakai untuk mengirim jumlah koin ke pemain lain.
+    const jaringan = sambungKota(kode, riwayat,
+      () => ({ nama: profilDunia().nama, level: Math.floor(koin) }),
+      daftar => { pemainLain = daftar; },
+      galat => { if (galat) galatSambung = '❌ Teman tidak tersambung'; else pesanBaru(); });
+    const jamSkor = setInterval(() => {
+      // Keluar dari game: putuskan sambungan supaya nama hilang dari leaderboard teman.
+      if (!akar.isConnected) { clearInterval(jamSkor); jaringan.tutup(); return; }
+      tampilSkor();
+    }, 300);
+    tampilSkor();
+
+    // ===== Telur =====
+    function acakJenis() {
+      let angka = Math.random() * 100;
+      return Math.max(0, JENIS.findIndex(j => (angka -= j[6]) < 0));
+    }
+    const telurBaru = tempat => {
+      const jenis = tempat === 0 ? 0 : acakJenis(); // tempat pertama selalu telur murah
+      const [nama, warna, harga] = JENIS[jenis];
+      const m = benda(new T.SphereGeometry(0.45, 12, 10), warna, 0, 0, 0);
+      const besar = 1 + Math.max(0, jenis - 2) * 0.08;
+      m.scale.set(besar, 1.35 * besar, besar);
+      const t = { m, jenis, rumah: -1, tempat, pembawa: null, x: (tempat - 1.5) * 2.4, z: 0, sisa: JENIS[jenis][4], hewan: false,
+        umur: jenis >= 3 ? 40 : 20 }; // telur di meja diganti setelah sekian detik
+      t.label = papan(`${nama} ${harga}`, 192);
+      t.label.position.set(t.x, 2 + (tempat % 2) * 0.6, t.z);
+      dunia.add(t.label);
+      telur.push(t);
+      if (jenis >= 3) {
+        const ikon = ['💎', '👑', '🦄', '🤫', '✨'][jenis - 3];
+        umumkan(`${ikon} Telur ${nama.toUpperCase()} muncul di tengah! Harga ${harga} koin`);
+      }
+    };
+
     function buangPapan(t) {
       if (!t.label) return;
       dunia.remove(t.label);
@@ -199,14 +294,15 @@ function main3D(T, id) {
       const h = new T.Group();
       dunia.add(h);
       const k = (l, tg, p, warna, x, y, z) => kubus(l, tg, p, warna, x, y, z, h);
-      const badan = ['#f8fafc', '#facc15', '#a855f7'][t.jenis];
+      const badan = JENIS[t.jenis][1];
       k(0.8, 0.6, 0.9, badan, 0, 0.55, 0);
       k(0.5, 0.5, 0.45, badan, 0, 1.05, -0.45);
       k(0.25, 0.14, 0.25, '#f97316', 0, 1.0, -0.77); // paruh
       for (const d of [-0.2, 0.2]) { k(0.12, 0.3, 0.12, '#f97316', d, 0.15, 0); k(0.08, 0.08, 0.04, '#111827', d * 0.7, 1.13, -0.69); }
       if (t.jenis === 0) k(0.12, 0.2, 0.3, '#ef4444', 0, 1.4, -0.45); // jengger
-      if (t.jenis === 2) { // sayap dan tanduk naga
-        for (const d of [-0.75, 0.75]) k(0.7, 0.08, 0.6, '#22d3ee', d, 0.85, 0.1);
+      if (t.jenis >= 2) { // sayap dan tanduk
+        const sayap = JENIS[(t.jenis + 2) % JENIS.length][1];
+        for (const d of [-0.75, 0.75]) k(0.7, 0.08, 0.6, sayap, d, 0.85, 0.1);
         for (const d of [-0.16, 0.16]) k(0.1, 0.3, 0.1, '#fde047', d, 1.45, -0.4);
       }
       t.m = h;
@@ -216,11 +312,10 @@ function main3D(T, id) {
     for (let i = 0; i < 4; i++) telurBaru(i);
     const bot = basis.slice(1).map((b, i) => ({ ...orang(b.warna, i % 2 ? 'P' : 'L', b.x, b.z), rumah: i + 1, tuju: null, tunggu: 2 + i * 3 }));
     saya.rumah = 0; saya.z = 10;
-    let koin = 20;
     const milik = i => telur.filter(t => t.rumah === i && !t.pembawa);
 
     // Upgrade: ubah angka di sini kalau mau lebih mudah atau lebih susah.
-    const LEVEL_UPGRADE = 17, TARGET = 15000;
+    const LEVEL_UPGRADE = 17, TARGET = 100000;
     const HARGA_TREADMILL = Array.from({ length: LEVEL_UPGRADE - 1 }, (_, n) => 50 + n * 30); // 50, 80, 110, ...
     const HARGA_BASIS = Array.from({ length: LEVEL_UPGRADE - 1 }, (_, n) => 80 + n * 50);     // 80, 130, 180, ...
     let levelTreadmill = 1, levelBasis = 1, bonus = 0; // bonus = tambahan kecepatan
@@ -334,6 +429,14 @@ function main3D(T, id) {
     return (dt, ax, az, lompat) => {
       for (const b of basis) { b.kunci -= dt; b.jeda -= dt; b.kubah.visible = b.kunci > 0; }
       while (isiUlang[0]?.kapan <= waktu) telurBaru(isiUlang.shift().slot);
+      // Telur yang lama tidak dibeli diganti telur baru.
+      for (const t of [...telur]) {
+        if (t.rumah >= 0 || t.pembawa || (t.umur -= dt) > 0) continue;
+        buangPapan(t);
+        buangBentuk(t);
+        telur.splice(telur.indexOf(t), 1);
+        telurBaru(t.tempat);
+      }
       koin += dt * (1 + milik(0).reduce((s, t) => s + (t.hewan ? JENIS[t.jenis][3] : 0), 0));
       // Telur yang sudah ada di basis mengeram, lalu menetas.
       for (const t of telur) {
@@ -371,8 +474,10 @@ function main3D(T, id) {
             if (o === saya && milik(0).length >= kapasitas(0)) { kabar('Basis penuh. Jual dulu di toko JUAL'); continue; }
             o.bawa = null;
             if (milik(o.rumah).length >= kapasitas(o.rumah)) { taruh(t, t.asal >= 0 ? t.asal : o.rumah); continue; }
+            const baru = t.asal === -1;
             taruh(t, o.rumah);
             if (o === saya) kabar(`✅ ${namaBenda(t)} masuk basismu`);
+            if (o === saya && baru && t.jenis >= 3) jaringan.chat(profilDunia().nama, `🎉 Aku dapat Telur ${JENIS[t.jenis][0]}!`);
           }
           continue;
         }
@@ -382,10 +487,12 @@ function main3D(T, id) {
       }
       for (const o of bot) {
         o.tunggu -= dt;
+        if (o.tuju && !telur.includes(o.tuju)) o.tuju = null;
         if (!o.bawa && o.tunggu <= 0 && (!o.tuju || o.tuju.pembawa)) {
           // Pilih sasaran: kadang mencuri, biasanya dari toko.
           const curian = telur.filter(t => !t.pembawa && t.rumah >= 0 && t.rumah !== o.rumah && !(basis[t.rumah].kunci > 0) && (t.rumah !== 0 || waktu > 30));
-          const toko = telur.filter(t => !t.pembawa && t.rumah < 0);
+          // Telur langka baru boleh diambil bot setelah 25 detik, jadi kamu punya kesempatan dulu.
+          const toko = telur.filter(t => !t.pembawa && t.rumah < 0 && (t.jenis < 3 || t.umur < 15));
           const daftar = curian.length && Math.random() < 0.25 ? curian : toko;
           o.tuju = milik(o.rumah).length < 6 ? daftar[Math.floor(Math.random() * daftar.length)] : null;
         }
@@ -412,7 +519,9 @@ function main3D(T, id) {
       }
       if (koin >= TARGET) selesai = `🏆 Kamu menang! ${TARGET} koin terkumpul`;
       const latihan = !diTreadmill ? '' : bonus < batasBonus() ? ' 🏃 latihan...' : ' ✅ batas, upgrade treadmill';
-      return `🥚 🪙 ${Math.floor(koin)}/${TARGET} · Isi ${milik(0).length}/${kapasitas(0)} · ⚡ ${(7 + bonus).toFixed(1)}${latihan}`;
+      const kecepatan = (7 + bonus) * (saya.bawa ? 0.7 : 1);
+      const penghasilan = 1 + milik(0).reduce((s, t) => s + (t.hewan ? JENIS[t.jenis][3] : 0), 0);
+      return `🥚 🪙 ${Math.floor(koin)}/${TARGET} · Isi ${milik(0).length}/${kapasitas(0)}\n⚡ Kecepatan ${kecepatan.toFixed(1)}${latihan}\n💰 Penghasilan +${penghasilan} koin/detik`;
     };
   }
 
