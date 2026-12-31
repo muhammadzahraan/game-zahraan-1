@@ -173,13 +173,27 @@ function main3D(T, id) {
     saya.rumah = 0; saya.z = 10;
     let koin = 20;
     const milik = i => telur.filter(t => t.rumah === i && !t.pembawa);
+
+    // Upgrade: ubah angka di sini kalau mau lebih mudah atau lebih susah.
+    const LEVEL_UPGRADE = 5, TARGET = 5000;
+    const HARGA_TREADMILL = [50, 120, 250, 450], HARGA_BASIS = [80, 200, 400, 700];
+    let levelTreadmill = 1, levelBasis = 1, bonus = 0; // bonus = tambahan kecepatan
+    const kapasitas = i => (i === 0 ? 2 + levelBasis * 2 : 6); // basismu: 4 sampai 12 telur
+    const batasBonus = () => levelTreadmill * 1.5;
+
+    // Treadmill di samping basismu.
+    const TM = { x: 7, z: 13 };
+    kubus(2.6, 0.08, 4.4, '#1f2937', TM.x, 0.05, TM.z);
+    const garis = [0, 1, 2, 3].map(n => kubus(2.2, 0.02, 0.25, '#9ca3af', TM.x, 0.11, TM.z - 1.8 + n));
+    const tiang = [-1.4, 1.4].map(d => kubus(0.2, 1.4, 0.2, '#ef4444', TM.x + d, 0.7, TM.z - 2));
+    kubus(3, 0.25, 0.25, '#ef4444', TM.x, 1.4, TM.z - 2);
     // Taruh telur di basis i pada tempat yang masih kosong.
     function taruh(t, i) {
       const dipakai = new Set(milik(i).filter(u => u !== t).map(u => u.tempat));
       t.rumah = i; t.pembawa = null;
-      t.tempat = [0, 1, 2, 3, 4, 5].find(n => !dipakai.has(n)) ?? 0;
-      t.x = basis[i].x + (t.tempat % 3 - 1) * 2;
-      t.z = basis[i].z + (t.tempat < 3 ? -1.2 : 1.2);
+      t.tempat = [...Array(12).keys()].find(n => !dipakai.has(n)) ?? 0;
+      t.x = basis[i].x + (t.tempat % 4 - 1.5) * 1.8;
+      t.z = basis[i].z + (Math.floor(t.tempat / 4) - 1) * 1.7;
     }
     function ambil(o, t) {
       if (t.rumah < 0) { // beli dari toko
@@ -199,25 +213,61 @@ function main3D(T, id) {
       o.bawa = null;
       taruh(t, t.asal);
     }
-    tombolKhusus = el('button', { className: 'kunci', onclick: () => {
+    function beli(harga, aksi) {
+      if (koin < harga) return kabar(`Koin kurang, butuh ${harga}`);
+      koin -= harga;
+      aksi();
+      tulisTombol();
+    }
+    const tombol = (aksi) => el('button', { style: 'position:static', onclick: aksi });
+    const tombolKunci = tombol(() => {
       const b = basis[0];
       if (b.jeda > 0) return kabar(`Tunggu ${Math.ceil(b.jeda)} detik lagi`);
-      b.kunci = 10; b.jeda = 30;
-      kabar('🔒 Basismu terkunci 10 detik');
-    } }, '🔒 Kunci');
-    kabar('Ambil telur di tengah, bawa ke basis biru. Kumpulkan 1000 koin!');
+      b.kunci = 7 + levelBasis * 3; b.jeda = 30;
+      kabar(`🔒 Basismu terkunci ${b.kunci} detik`);
+    });
+    const tombolTreadmill = tombol(() => beli(HARGA_TREADMILL[levelTreadmill - 1], () => {
+      levelTreadmill++;
+      for (const m of tiang) m.material.color.set(['#f97316', '#eab308', '#22c55e', '#a855f7'][levelTreadmill - 2]);
+      kabar(`🏃 Treadmill level ${levelTreadmill}: lebih cepat berlatih, batas kecepatan naik`);
+    }));
+    const tombolBasis = tombol(() => beli(HARGA_BASIS[levelBasis - 1], () => {
+      levelBasis++;
+      // Tiap level, basis mendapat menara di satu sudut.
+      const [dx, dz] = [[-4, -3], [4, -3], [-4, 3], [4, 3]][levelBasis - 2];
+      kubus(0.7, 1 + levelBasis * 0.4, 0.7, '#fde047', basis[0].x + dx, (1 + levelBasis * 0.4) / 2, basis[0].z + dz);
+      kabar(`🏠 Basis level ${levelBasis}: muat ${kapasitas(0)} telur, kunci lebih lama`);
+    }));
+    function tulisTombol() {
+      const tulis = (t, nama, level, harga) => {
+        t.textContent = level >= LEVEL_UPGRADE ? `${nama} MAKS` : `⬆️ ${nama} Lv${level} · ${harga[level - 1]}🪙`;
+        t.disabled = level >= LEVEL_UPGRADE;
+      };
+      tombolKunci.textContent = '🔒 Kunci';
+      tulis(tombolTreadmill, '🏃', levelTreadmill, HARGA_TREADMILL);
+      tulis(tombolBasis, '🏠', levelBasis, HARGA_BASIS);
+    }
+    tulisTombol();
+    tombolKhusus = el('div', { style: 'position:absolute;right:.8rem;bottom:8rem;display:flex;flex-direction:column;align-items:flex-end' },
+      tombolTreadmill, tombolBasis, tombolKunci);
+    kabar(`Bawa telur ke basis biru. Latihan di treadmill di sebelahnya. Target ${TARGET} koin!`);
 
     return (dt, ax, az, lompat) => {
       for (const b of basis) { b.kunci -= dt; b.jeda -= dt; b.kubah.visible = b.kunci > 0; }
       while (isiUlang[0]?.kapan <= waktu) telurBaru(isiUlang.shift().slot);
       koin += dt * (1 + milik(0).reduce((s, t) => s + JENIS[t.jenis][3], 0));
-      gerak(saya, ax, az, saya.bawa ? 5 : 7, dt, rata, lompat);
+      const diTreadmill = saya.y === 0 && Math.abs(saya.x - TM.x) < 1.3 && Math.abs(saya.z - TM.z) < 2.2;
+      if (diTreadmill) {
+        bonus = Math.min(batasBonus(), bonus + dt * 0.2 * levelTreadmill);
+        garis.forEach(m => { m.position.z += dt * 4; if (m.position.z > TM.z + 2) m.position.z -= 4; });
+      }
+      gerak(saya, ax, az, (7 + bonus) * (saya.bawa ? 0.7 : 1), dt, rata, lompat);
       for (const o of [saya, ...bot]) {
         if (o.bawa) {
           if (jarak(o, basis[o.rumah]) < 3) {
             const t = o.bawa;
             o.bawa = null;
-            if (milik(o.rumah).length >= 6) { taruh(t, t.asal >= 0 ? t.asal : o.rumah); continue; }
+            if (milik(o.rumah).length >= kapasitas(o.rumah)) { taruh(t, t.asal >= 0 ? t.asal : o.rumah); continue; }
             taruh(t, o.rumah);
             if (o === saya) kabar(`✅ Telur ${JENIS[t.jenis][0]} masuk basismu`);
           }
@@ -225,7 +275,7 @@ function main3D(T, id) {
         }
         if (o !== saya) continue;
         const t = telur.find(t => !t.pembawa && t.rumah !== 0 && jarak(saya, t) < 1 && !(t.rumah > 0 && basis[t.rumah].kunci > 0));
-        if (t && milik(0).length < 6) ambil(saya, t);
+        if (t && milik(0).length < kapasitas(0)) ambil(saya, t);
       }
       for (const o of bot) {
         o.tunggu -= dt;
@@ -257,10 +307,11 @@ function main3D(T, id) {
         if (t.pembawa) { t.x = t.pembawa.x; t.z = t.pembawa.z; }
         t.m.position.set(t.x, t.pembawa ? t.pembawa.y + 2.5 : 0.65, t.z);
       }
-      if (koin >= 1000) selesai = '🏆 Kamu menang! 1000 koin terkumpul';
-      return `🥚 Curi Telur · 🪙 ${Math.floor(koin)}/1000 · Telurmu ${milik(0).length}/6`;
+      if (koin >= TARGET) selesai = `🏆 Kamu menang! ${TARGET} koin terkumpul`;
+      const latihan = !diTreadmill ? '' : bonus < batasBonus() ? ' 🏃 latihan...' : ' ✅ batas, upgrade treadmill';
+      return `🥚 🪙 ${Math.floor(koin)}/${TARGET} · Telur ${milik(0).length}/${kapasitas(0)} · ⚡ ${(7 + bonus).toFixed(1)}${latihan}`;
     };
-  }
+  } 
 
   function lantaiHilang() {
     const petak = [];
